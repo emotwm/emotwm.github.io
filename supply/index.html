@@ -189,7 +189,20 @@ textarea.inp{min-height:68px;resize:vertical}
 .phbtn{margin-top:8px;background:#F2FAF6;border-color:#9CC9B2;color:var(--s3)}
 .phlist{display:flex;flex-direction:column;gap:10px;margin-top:10px}
 .phlist img{width:100%;max-height:60vh;object-fit:contain;border-radius:10px;border:1px solid var(--line);background:#F6F3EF;cursor:zoom-in}
-.phlist img.big{max-height:none;cursor:zoom-out}
+.lb{display:none;position:fixed;inset:0;z-index:300;background:#0B0B0B;align-items:center;justify-content:center;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none}
+.lb.open{display:flex}
+.lb img{max-width:100vw;max-height:calc(100vh - 130px);object-fit:contain;transform-origin:center center;-webkit-user-drag:none;cursor:zoom-in;will-change:transform}
+.lb.zm img{cursor:grab}
+.lb-top{position:absolute;top:0;left:0;right:0;z-index:2;background:linear-gradient(rgba(0,0,0,.75),rgba(0,0,0,0));display:flex;gap:10px;justify-content:space-between;align-items:center;padding:10px 14px;color:#fff;font-size:14px;font-weight:700;pointer-events:none}
+.lb-bar{position:absolute;z-index:2;bottom:12px;left:0;right:0;display:flex;justify-content:center;gap:8px;flex-wrap:wrap}
+.lb button{background:rgba(40,40,40,.82);box-shadow:0 0 0 1px rgba(255,255,255,.25);color:#fff;border:0;border-radius:22px;padding:10px 18px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}
+.lb button:hover{background:rgba(70,70,70,.9)}
+.lb .lb-nav{z-index:2}
+.lb-top span:first-child{white-space:nowrap}
+.lb-top span:last-child{text-align:right;font-weight:400;font-size:13px;opacity:.85}
+@media(max-width:520px){.lb-top .lb-h2{display:none}}
+.lb .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:64px;padding:0;font-size:28px;border-radius:14px}
+.lb .lb-p{left:10px}.lb .lb-n{right:10px}
 .recvbox{flex:1 1 100%;display:flex;align-items:center;gap:12px;background:#FFF3E0;border:1.5px dashed #F2B48F;border-radius:12px;padding:10px 12px;font-size:13.5px;color:#8A3A10;line-height:1.55;text-align:left}
 .recvbox span{flex:1;min-width:0}
 .recvbox b{font-size:15px;color:var(--ink)}
@@ -326,6 +339,9 @@ table.st td.z{color:#D5CBBF}
   </div>
 </div>
 <div class="ov" id="ov" onclick="if(event.target===this)closeOv()"><div class="ov-in" id="ovIn"></div></div>
+<div class="lb" id="lb"><img id="lbImg" alt="收貨單放大"><div class="lb-top"><span id="lbCnt"></span><span>雙擊或兩指放大<span class="lb-h2">（電腦可用滾輪）</span>，放大後可拖曳</span></div>
+  <button class="lb-nav lb-p" id="lbP" onclick="lbGo(-1)" aria-label="上一張">‹</button><button class="lb-nav lb-n" id="lbN" onclick="lbGo(1)" aria-label="下一張">›</button>
+  <div class="lb-bar"><button onclick="lbBtn(1/1.5)">－ 縮小</button><button onclick="lbBtn(1.5)">＋ 放大</button><button onclick="closeLb()">✕ 關閉</button></div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -338,7 +354,7 @@ table.st td.z{color:#D5CBBF}
      supplyRequests/{id}    申請單 {store,items:[{id,name,unit,qty}],by,remark,status,
                                     createdTs,orderedTs,shippedTs,cancelTs,hqNote,...}
    ═══════════════════════════════════════════════════════════ */
-const VER='2026.11.26b';
+const VER='2026.11.30b';
 const STORES=['鼎山店','陽明店','後昌店','仁雄店','凱旋店'];
 const FLOW=['已申請','已訂貨','已出貨','已入庫'];
 const DEFAULT_ITEMS=[
@@ -410,6 +426,9 @@ function viaOfItem(it){return it&&it.via==='hq'?'hq':it&&it.via==='direct'?'dire
 function viaOfLine(x){if(x.other)return 'hq';return viaOfItem(itemById(x.id));}
 function viaOf(r){return r.via==='hq'?'hq':'direct';}
 const VIA_NAME={direct:'廠商直送',hq:'總部寄出'};
+/* 只有碳粉匣（依各店印表機的品項）要入庫大禾；其他收到就結案。品項可在「品項管理」改 */
+function needStockItem(it){return !!it&&(it.stock!==undefined?!!it.stock:!!it.perPrinter);}
+function needStock(r){if(r.needStock!==undefined)return !!r.needStock;return (r.items||[]).some(x=>!x.other&&needStockItem(itemById(x.id)));}
 function vendList(){return VENDORS||[];}
 function vendById(id){return id?vendList().find(v=>v.id===id)||null:null;}
 function vendOfLine(x){if(x.other)return '';const it=itemById(x.id);return (it&&it.vendorId&&(VENDORS===null||vendById(it.vendorId)))?it.vendorId:'';}
@@ -601,8 +620,8 @@ async function doSend(){
   try{
     const base={store:MY_STORE,storeKey:SSO.storeKey||'',by:who,remark,status:'已申請',createdTs:Date.now(),actingAdmin:!!SSO.actingAdmin};
     const gm={};ls.forEach(x=>{const k=viaOfLine(x)+'|'+vendOfLine(x);(gm[k]=gm[k]||[]).push(x);});
-    docs=Object.keys(gm).sort().map(k=>{const [via,vid]=k.split('|');const v=vendById(vid);return {...base,via,vendorId:vid,vendorName:v?v.name:'',items:gm[k]};});
-    if(!docs.length)docs.push({...base,via:'hq',vendorId:'',vendorName:'',items:[]});   /* 只有備註 */
+    docs=Object.keys(gm).sort().map(k=>{const [via,vid]=k.split('|');const v=vendById(vid);const its=gm[k];return {...base,via,vendorId:vid,vendorName:v?v.name:'',needStock:its.some(x=>!x.other&&needStockItem(itemById(x.id))),items:its};});
+    if(!docs.length)docs.push({...base,via:'hq',vendorId:'',vendorName:'',needStock:false,items:[]});   /* 只有備註 */
     await FB.addMany(docs);
     if(!SSO.actingAdmin)pushTo('admin','🧻 新耗材申請',`${MY_STORE} ${who}：${itemsBrief(ls)||'（只有備註）'}${remark?'｜'+remark.slice(0,30):''}`);
     lsSet('sup:who:'+MY_STORE,who);lsSet('sup:draft:'+MY_STORE,'');
@@ -617,8 +636,9 @@ async function doSend(){
 function flowHtml(r,admin){
   if(r.status==='已取消')return '';
   const hq=viaOf(r)==='hq';let F=hq?['已申請','已寄出','已出貨','已入庫']:FLOW;
-  if(!admin)F=F.slice(0,3);   /* 門市只看到自己的三步，入庫大禾是總部的事 */
-  const last=F.length-1, idx=F.indexOf(!admin&&r.status==='已入庫'?'已出貨':r.status), ts=[r.createdTs,hq?r.sentTs:r.orderedTs,r.shippedTs,r.stockedTs];
+  const short=!admin||!needStock(r);
+  if(short)F=F.slice(0,3);   /* 門市只看到自己的三步；不用入庫大禾的品項總部也只有三步 */
+  const last=F.length-1, idx=F.indexOf(short&&r.status==='已入庫'?'已出貨':r.status), ts=[r.createdTs,hq?r.sentTs:r.orderedTs,r.shippedTs,r.stockedTs];
   let h='<div class="flow">';
   F.forEach((s,i)=>{
     const cls=i<idx||(i===idx&&i===last)?'done':(i===idx?'cur':'');
@@ -723,7 +743,8 @@ async function showPhotos(id){
   try{
     const list=await FB.getPhotos(id);
     $('phLoad').textContent=list.length?`共 ${list.length} 張・點照片可以放大`:'找不到照片';
-    $('phList').innerHTML=list.map((d,i)=>`<img src="${d}" alt="收貨單 ${i+1}" onclick="this.classList.toggle('big')">`).join('');
+    $('phList').innerHTML=list.map((d,i)=>`<img src="${d}" alt="收貨單 ${i+1}" onclick="openLb(${i})">`).join('');
+    LB.list=list;
   }catch(e){console.error(e);$('phLoad').textContent='❌ 讀取失敗，請稍後再試';}
 }
 function storeActs(r){
@@ -940,8 +961,8 @@ function adminActs(r){
   if(r.status==='已申請'){const hq=viaOf(r)==='hq';a.push(`<button class="btn sm ghost" onclick="setVia('${id}','${hq?'direct':'hq'}')">改成${hq?'廠商直送':'總部寄出'}</button>`);a.push(`<button class="btn sm dng" onclick="askCancel('${id}',true)">取消</button>`);a.push(hq?`<button class="btn sm blu" onclick="setSt('${id}','已寄出')">標記已寄出</button>`:`<button class="btn sm blu" onclick="setSt('${id}','已訂貨')">標記已訂貨</button>`);}
   else if(r.status==='已寄出'){a.push(`<button class="btn sm ghost" onclick="setSt('${id}','已申請')">退回待寄出</button>`);a.push(`<button class="btn sm ok" onclick="setSt('${id}','已出貨')">標記已到貨</button>`);}
   else if(r.status==='已訂貨'){a.push(`<button class="btn sm ghost" onclick="setSt('${id}','已申請')">退回待訂貨</button>`);a.push(`<button class="btn sm ok" onclick="setSt('${id}','已出貨')">標記已到貨</button>`);}
-  else if(r.status==='已出貨'){a.push(`<button class="btn sm ghost" onclick="setSt('${id}','${viaOf(r)==='hq'?'已寄出':'已訂貨'}')">退回待到貨</button>`);a.push(`<button class="btn sm stk" onclick="setSt('${id}','已入庫')">標記已入庫大禾</button>`);}
-  else if(r.status==='已入庫'){a.push(`<button class="btn sm ghost" onclick="setSt('${id}','已出貨')">退回待入庫</button>`);}
+  else if(r.status==='已出貨'){a.push(`<button class="btn sm ghost" onclick="setSt('${id}','${viaOf(r)==='hq'?'已寄出':'已訂貨'}')">退回待到貨</button>`);a.push(`<button class="btn sm stk" onclick="setSt('${id}','已入庫')">${needStock(r)?'標記已入庫大禾':'結案'}</button>`);}
+  else if(r.status==='已入庫'){a.push(needStock(r)?`<button class="btn sm ghost" onclick="setSt('${id}','已出貨')">退回待入庫</button>`:`<button class="btn sm ghost" onclick="setSt('${id}','${viaOf(r)==='hq'?'已寄出':'已訂貨'}')">退回待到貨</button>`);}
   else if(r.status==='已取消'){a.push(`<button class="btn sm ghost" onclick="setSt('${id}','已申請')">恢復申請</button>`);a.push(`<button class="btn sm dng" onclick="askDel('${id}')">刪除</button>`);}
   return a.join('');
 }
@@ -957,11 +978,12 @@ async function setSt(id,st,extra){
   if(st==='已出貨')p.stockedTs=null;
   if(st==='已寄出'){p.sentTs=now;p.shippedTs=null;}
   if(st==='已訂貨'){p.orderedTs=now;p.shippedTs=null;}
-  if(st==='已出貨'){const r=REQS.find(x=>x.id===id);if(r&&viaOf(r)==='hq'){if(!r.sentTs)p.sentTs=now;}else if(r&&!r.orderedTs)p.orderedTs=now;p.shippedTs=now;p.recvBy=IS_ADMIN?'admin':'store';}
+  if(st==='已出貨'){const r=REQS.find(x=>x.id===id);if(r&&viaOf(r)==='hq'){if(!r.sentTs)p.sentTs=now;}else if(r&&!r.orderedTs)p.orderedTs=now;p.shippedTs=now;p.recvBy=IS_ADMIN?'admin':'store';
+    if(r&&!needStock(r))p.status='已入庫';}   /* 不是碳粉匣：收到就結案，不用入庫大禾 */
   try{await FB.upd(id,p);
     if(st==='已寄出'&&IS_ADMIN){const r=REQS.find(x=>x.id===id);if(r&&r.store)pushTo(r.store,'📦 耗材已寄出',`總部已寄出：${itemsBrief(r.items)}，貨到了請按「我收到貨了」`);}
     if(st==='已訂貨'&&IS_ADMIN){const r=REQS.find(x=>x.id===id);if(r&&r.store)pushTo(r.store,'🛒 耗材已訂貨',`總部已訂貨，廠商會直接寄到門市：${itemsBrief(r.items)}`);}
-    toast(st==='已入庫'?'已標記：已入庫大禾，這張完成':st==='已寄出'?'已標記：已寄出，門市會收到通知':st==='已訂貨'?'已標記：已訂貨，門市會收到通知':st==='已出貨'?(IS_ADMIN?'已標記：已到貨':'✅ 已確認收到，謝謝'):'已更新');}
+    toast(p.status==='已入庫'&&st==='已出貨'?(IS_ADMIN?'已標記到貨，這張完成':'✅ 已確認收到，謝謝'):st==='已入庫'?'已標記完成':st==='已寄出'?'已標記：已寄出，門市會收到通知':st==='已訂貨'?'已標記：已訂貨，門市會收到通知':st==='已出貨'?(IS_ADMIN?'已標記：已到貨':'✅ 已確認收到，謝謝'):'已更新');}
   catch(e){toast('❌ 更新失敗，請再試一次');console.error(e);}
 }
 function askBatchOrder(vid){
@@ -1028,7 +1050,7 @@ function vItems(){
   if(!all.length)h+=`<div class="empty">還沒有品項，請從上面新增</div>`;
   h+=all.map((it,i)=>`<div class="mrow${it.active===false?' off':''}">
     <div class="mord"><button onclick="mvItem(${i},-1)" ${i?'':'disabled'} aria-label="上移">▲</button><button onclick="mvItem(${i},1)" ${i<all.length-1?'':'disabled'} aria-label="下移">▼</button></div>
-    <div class="mname"><b>${esc(it.name)}</b>${it.cat?`<span class="tag">${esc(it.cat)}</span>`:''}${it.active===false?'<span class="tag g">停用</span>':''}<div>單位：${esc(it.unit||'—')}${it.perPrinter?'・依各店印表機':''}・${VIA_NAME[viaOfItem(it)]}・廠商：${vendById(it.vendorId)?esc(vendById(it.vendorId).name):'<span class="unk">未指定</span>'}${it.perStore?'・限：'+(Object.keys(it.models||{}).filter(k=>(it.models[k]||[]).length).sort((a,b)=>storeIdx(a)-storeIdx(b)).map(k=>esc(k.replace('店',''))+'（'+it.models[k].map(esc).join('、')+'）').join('、')||'尚未登記任何門市'):''}${optsOf(it).length?'・顏色／規格：'+optsOf(it).map(esc).join('、'):''}${it.note?'・'+esc(it.note):''}</div></div>
+    <div class="mname"><b>${esc(it.name)}</b>${it.cat?`<span class="tag">${esc(it.cat)}</span>`:''}${it.active===false?'<span class="tag g">停用</span>':''}<div>單位：${esc(it.unit||'—')}${it.perPrinter?'・依各店印表機':''}${needStockItem(it)?'・<b>要入庫大禾</b>':''}・${VIA_NAME[viaOfItem(it)]}・廠商：${vendById(it.vendorId)?esc(vendById(it.vendorId).name):'<span class="unk">未指定</span>'}${it.perStore?'・限：'+(Object.keys(it.models||{}).filter(k=>(it.models[k]||[]).length).sort((a,b)=>storeIdx(a)-storeIdx(b)).map(k=>esc(k.replace('店',''))+'（'+it.models[k].map(esc).join('、')+'）').join('、')||'尚未登記任何門市'):''}${optsOf(it).length?'・顏色／規格：'+optsOf(it).map(esc).join('、'):''}${it.note?'・'+esc(it.note):''}</div></div>
     <button class="btn sm ghost" onclick="editItem(${i})">編輯</button>
     <button class="btn sm ${it.active===false?'ok':'ghost'}" onclick="togItem(${i})">${it.active===false?'啟用':'停用'}</button>
   </div>`).join('');
@@ -1044,7 +1066,7 @@ function addItem(){
   if(!name){$('nName').classList.add('miss');toast('請填品名');return;}
   const all=(ITEMS||DEFAULT_ITEMS).slice();
   if(all.some(i=>i.name===name)){toast('已經有同名的品項了');return;}
-  all.push({id:uid(),name,unit:$('nUnit').value.trim(),cat:$('nCat').value.trim(),note:$('nNote').value.trim(),opts:parseOpts($('nOpts').value),perPrinter:$('nPer').checked,active:true});
+  all.push({id:uid(),name,unit:$('nUnit').value.trim(),cat:$('nCat').value.trim(),note:$('nNote').value.trim(),opts:parseOpts($('nOpts').value),perPrinter:$('nPer').checked,stock:$('nPer').checked,active:true});
   saveItems(all,'已新增「'+name+'」');
 }
 function parseOpts(v){return [...new Set(String(v||'').split(/[,，、\/\s]+/).map(x=>x.trim()).filter(Boolean))];}
@@ -1057,6 +1079,7 @@ function editItem(i){
     <label class="lab" for="eUnit">單位</label><input class="inp" id="eUnit" maxlength="4" value="${esc(it.unit||'')}">
     <label class="lab" for="eCat">分類</label><input class="inp" id="eCat" maxlength="10" value="${esc(it.cat||'')}">
     <label class="lab" for="eOpts">顏色／規格<span>逗號分開，空白＝不分</span></label><input class="inp" id="eOpts" maxlength="80" value="${esc(optsOf(it).join(','))}">
+    <label class="chk"><input type="checkbox" id="eStk" ${needStockItem(it)?'checked':''}> 門市收到後，總部要<b>入庫大禾</b>（沒勾＝門市收到就結案）</label>
     <label class="chk"><input type="checkbox" id="ePer" ${it.perPrinter?'checked':''}> 依各店印表機分開（印表機在「門市資料」設定）</label>
     <label class="lab" for="eVend">跟哪家廠商訂<span>廠商在「廠商」分頁新增</span></label><select class="inp" id="eVend"><option value="">未指定</option>${vendList().map(v=>`<option value="${esc(v.id)}" ${it.vendorId===v.id?'selected':''}>${esc(v.name)}</option>`).join('')}</select>
     <label class="lab">怎麼送到門市</label>
@@ -1070,7 +1093,7 @@ function editItem(i){
 async function saveItem(i){
   const name=$('eName').value.trim();if(!name){toast('品名不能空白');return;}
   const a=(ITEMS||DEFAULT_ITEMS).map(x=>({...x}));
-  Object.assign(a[i],{name,unit:$('eUnit').value.trim(),cat:$('eCat').value.trim(),note:$('eINote').value.trim(),opts:parseOpts($('eOpts').value),perPrinter:$('ePer').checked,perStore:$('ePS').checked,via:(document.querySelector('input[name=eVia]:checked')||{}).value||'direct',vendorId:$('eVend').value});
+  Object.assign(a[i],{name,unit:$('eUnit').value.trim(),cat:$('eCat').value.trim(),note:$('eINote').value.trim(),opts:parseOpts($('eOpts').value),perPrinter:$('ePer').checked,perStore:$('ePS').checked,stock:$('eStk').checked,via:(document.querySelector('input[name=eVia]:checked')||{}).value||'direct',vendorId:$('eVend').value});
   if($('ePS').checked){const m={};STORES.forEach((st,k)=>{const v=[...new Set($('psm'+k).value.split(/[,，、]+/).map(x=>x.trim().replace(/[#@'"\\<>]/g,'')).filter(Boolean))];if(v.length)m[st]=v;});a[i].models=m;delete a[i].perInk;}
   if(await saveItems(a))closeOv();
 }
@@ -1219,10 +1242,56 @@ async function saveStore(i){
 /* ── 視窗 ── */
 function openOv(h){$('ovIn').innerHTML=h;$('ov').classList.add('show');}
 function closeOv(){$('ov').classList.remove('show');}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeOv();});
+document.addEventListener('keydown',e=>{
+  if($('lb').classList.contains('open')){if(e.key==='Escape')closeLb();else if(e.key==='ArrowLeft')lbGo(-1);else if(e.key==='ArrowRight')lbGo(1);return;}
+  if(e.key==='Escape')closeOv();});
+/* ── 收貨單照片放大（同進貨單：雙擊、滾輪、兩指縮放、拖曳） ── */
+const LB={list:[],i:0,s:1,x:0,y:0,pts:new Map(),pinch:null,pan:null,moved:false,tap:0};
+function openLb(i){LB.i=i;lbShow();$('lb').classList.add('open');}
+function closeLb(){$('lb').classList.remove('open');$('lbImg').src='';LB.pts.clear();}
+function lbShow(){LB.s=1;LB.x=LB.y=0;$('lbImg').src=LB.list[LB.i]||'';lbApply();const n=LB.list.length;
+  $('lbCnt').textContent=n>1?`第 ${LB.i+1} / ${n} 張`:'';$('lbP').style.display=n>1?'':'none';$('lbN').style.display=n>1?'':'none';}
+function lbGo(d){const n=LB.list.length;if(n<2)return;LB.i=(LB.i+d+n)%n;lbShow();}
+function lbApply(){if(LB.s<=1.001){LB.s=1;LB.x=LB.y=0;}$('lbImg').style.transform=`translate(${LB.x}px,${LB.y}px) scale(${LB.s})`;$('lb').classList.toggle('zm',LB.s>1);}
+function lbZoom(ns,px,py){ns=Math.max(1,Math.min(6,ns));const cx=innerWidth/2,cy=innerHeight/2-0,k=ns/LB.s;
+  if(px==null){px=cx;py=cy;}
+  LB.x=px-cx-k*(px-cx-LB.x);LB.y=py-cy-k*(py-cy-LB.y);LB.s=ns;lbApply();}
+function lbBtn(f){lbZoom(LB.s*f);}
+(function(){
+  const lb=$('lb'),img=$('lbImg');
+  lb.addEventListener('wheel',e=>{e.preventDefault();lbZoom(LB.s*(e.deltaY<0?1.25:0.8),e.clientX,e.clientY);},{passive:false});
+  img.addEventListener('dblclick',e=>{e.preventDefault();if(LB.s>1){LB.s=1;lbApply();}else lbZoom(2.5,e.clientX,e.clientY);});
+  lb.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;
+    LB.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});LB.moved=false;
+    if(LB.pts.size===2){const [a,b]=[...LB.pts.values()];LB.pinch={d:Math.hypot(a.x-b.x,a.y-b.y),s:LB.s};LB.pan=null;}
+    else if(LB.pts.size===1){LB.pan={x:e.clientX,y:e.clientY,ox:LB.x,oy:LB.y};}
+  });
+  lb.addEventListener('pointermove',e=>{if(!LB.pts.has(e.pointerId))return;
+    LB.pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(LB.pinch&&LB.pts.size>=2){const [a,b]=[...LB.pts.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);LB.moved=true;
+      lbZoom(LB.pinch.s*d/LB.pinch.d,(a.x+b.x)/2,(a.y+b.y)/2);}
+    else if(LB.pan&&LB.s>1){const dx=e.clientX-LB.pan.x,dy=e.clientY-LB.pan.y;if(Math.abs(dx)+Math.abs(dy)>4)LB.moved=true;
+      LB.x=LB.pan.ox+dx;LB.y=LB.pan.oy+dy;lbApply();}
+    else if(LB.pan){const dx=e.clientX-LB.pan.x;if(Math.abs(dx)>6)LB.moved=true;}
+  });
+  const up=e=>{if(!LB.pts.has(e.pointerId))return;
+    const pan=LB.pan;LB.pts.delete(e.pointerId);
+    if(LB.pts.size<2)LB.pinch=null;
+    if(LB.pts.size===1){const p=[...LB.pts.values()][0];LB.pan={x:p.x,y:p.y,ox:LB.x,oy:LB.y};return;}
+    LB.pan=null;
+    if(e.type!=='pointerup')return;
+    /* 沒放大時左右滑動換張 */
+    if(pan&&LB.s===1&&LB.moved){const dx=e.clientX-pan.x;if(Math.abs(dx)>60)lbGo(dx<0?1:-1);return;}
+    if(LB.moved)return;
+    if(e.pointerType!=='mouse'&&e.target===img){const now=Date.now();
+      if(now-LB.tap<320){LB.tap=0;if(LB.s>1){LB.s=1;lbApply();}else lbZoom(2.5,e.clientX,e.clientY);}else LB.tap=now;return;}
+    if(e.target===lb)closeLb();
+  };
+  lb.addEventListener('pointerup',up);lb.addEventListener('pointercancel',up);
+})();
 
 /* ── 資料到了（module 呼叫）── */
-window.onItems=function(list,exists){
+window.onItems=function(list,exists){setTimeout(migNoStock,0);
   /* 舊版存過的碳粉匣補上顏色、依印表機分開 */
   let mig=false;
   if(Array.isArray(list))list=list.map(x=>{if(x&&x.id==='toner'){const y={...x};
@@ -1247,7 +1316,14 @@ window.onVendors=function(list){VENDORS=list||[];
   if($('ov').classList.contains('show'))return;
   render();
 };
-window.onReqs=function(list){REQS=list;REQS_LOADED=true;
+let MIG_STK=false;
+function migNoStock(){
+  if(MIG_STK||!IS_ADMIN||SSO.actingAdmin||ITEMS===null||!REQS_LOADED||!fbReady())return;
+  MIG_STK=true;
+  const ids=REQS.filter(r=>r.status==='已出貨'&&!needStock(r)).map(r=>r.id);
+  if(ids.length)FB.batchUpd(ids,{status:'已入庫',autoDone:true}).then(()=>toast(`${ids.length} 張不是碳粉匣，門市已收到就自動結案（不用入庫大禾）`,4000)).catch(e=>{MIG_STK=false;console.error(e);});
+}
+window.onReqs=function(list){REQS=list;REQS_LOADED=true;setTimeout(migNoStock,0);
   const ae=document.activeElement;
   if(TAB==='apply'&&ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')){renderTabs();return;}  /* 正在打字不重畫 */
   if($('ov').classList.contains('show')&&TAB!=='apply'){renderTabs();return;}
