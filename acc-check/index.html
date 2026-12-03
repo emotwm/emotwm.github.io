@@ -108,6 +108,11 @@
   .g .c b{color:#fff;font-size:14px;font-weight:800}
   .g .a{margin-left:auto;font-size:13.5px;font-weight:800;border:2px solid currentColor;padding:2px 10px}
   .g .inner{padding:4px 14px 14px}
+  .g.hv{color:#8A5A00}
+  .g.hv>summary{background:#FFF6E3}
+  .g .kd{display:inline-block;background:currentColor;padding:1px 8px;border-radius:9px;
+    margin-right:8px;vertical-align:1px;line-height:1.5}
+  .g .kd b{color:#fff;font-size:11.5px;font-weight:800;white-space:nowrap}
   .g.ok{color:var(--ok)} .g.up{color:var(--scms)} .g.down{color:var(--daher)}
   .g.none{color:var(--miss)} .g.ghost{color:var(--warn)}
   .g td,.g th{color:var(--ink)}
@@ -265,6 +270,20 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function qty(v){ if(v===null||v===undefined) return 0; var n=parseFloat(String(v).replace(/,/g,"").trim()); return isNaN(n)?0:n; }
   function stripA(s){ return String(s).replace(/^\s*\(A\)\s*-?\s*/i,"").trim(); }
 
+  /* ===== 高單價品項 =====
+     兩種判斷方式：
+       (1) 品名關鍵字 —— AirPods、Apple Watch 這類主商品，大禾配件檔沒有它們的成本可查
+       (2) 大禾成本達門檻 —— Apple Pencil、記憶卡、行動電源這類有建在配件檔裡的
+     門檻要調就改下面的數字（單位：元）；設 0 代表只看品名、不看成本。 */
+  var HV_COST = 1500;
+  var HV_RE = /AirPods|Apple\s*Watch|Galaxy\s*Watch|Pixel\s*Watch|Redmi\s*Watch|Galaxy\s*Buds|Pixel\s*Buds|Enco\s*Clip|Buds\s*Clip|WF-C\d|兒童手錶|智慧手錶|藍牙喇叭|揚聲器|Marshall|Stockwell|Bose|SoundLink|AI眼鏡|AR眼鏡|XREAL|VIVE\s*Eagle|Even\s*Realities|遊戲掌機|G\s*CLOUD|閱讀器|Kobo|Pencil|路由器|Archer|滑鼠|鍵盤/i;
+  // 「AirPods 耳機保護套」是殼不是 AirPods，排除掉；真的貴的仍會被成本門檻抓到
+  var HV_NOT = /保護套|保護殼|保護貼|保護框/;
+  function isHV(name, cost){
+    var n=String(name);
+    return (HV_RE.test(n) && !HV_NOT.test(n)) || (HV_COST>0 && (cost||0)>=HV_COST);
+  }
+
   // ---- 品名比對 ----
   // spaced(): 保留空白的正規化，給「機型判斷」用。
   //   若先拿掉空白，「iPhone 17 9H」會黏成「iphone179h」，機型號碼被讀成 179。
@@ -360,13 +379,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     var picked=allRows.filter(function(r){
       return r.store===store && EXCLUDE.indexOf(r.cat)<0 && r.name.indexOf("(台)")>=0;
     });
-    var map={},order=[];
+    var map={},cost={},order=[];
     picked.forEach(function(r){
       var n=stripA(r.name);
-      if(map[n]===undefined){ map[n]=0; order.push(n); }
+      if(map[n]===undefined){ map[n]=0; cost[n]=0; order.push(n); }
       map[n]+=r.qty;
+      if(r.cost>cost[n]) cost[n]=r.cost;
     });
-    return { rows:order.map(function(n){return {name:n,qty:map[n]}}),
+    return { rows:order.map(function(n){return {name:n,qty:map[n],cost:cost[n]}}),
              raw:picked.length,
              a:picked.filter(function(r){return /^\s*\(A\)/.test(r.name)}).length };
   }
@@ -380,21 +400,23 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       try{
         var wb=XLSX.read(new Uint8Array(fr.result),{type:"array",codepage:950});
         var grid=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:""});
-        var h=-1,cn=-1,cq=-1,cs=-1,cc=-1;
+        var h=-1,cn=-1,cq=-1,cs=-1,cc=-1,cv=-1;
         for(var r=0;r<Math.min(grid.length,15);r++){
           var line=grid[r].map(function(c){return String(c).trim()});
           var n=line.findIndex(function(c){return c.indexOf("商品名稱")>=0||c.indexOf("品名")>=0});
           var q=line.findIndex(function(c){return c.indexOf("電腦庫存")>=0||c==="庫存"||c.indexOf("庫存量")>=0||c==="數量"});
           if(n>=0&&q>=0){ h=r;cn=n;cq=q;
             cs=line.findIndex(function(c){return c.indexOf("倉庫")>=0});
-            cc=line.findIndex(function(c){return c.indexOf("大類")>=0}); break; }
+            cc=line.findIndex(function(c){return c.indexOf("大類")>=0});
+            cv=line.findIndex(function(c){return c==="成本"||c.indexOf("成本")>=0}); break; }
         }
         if(h<0){ fail("找不到「商品名稱」和「電腦庫存」欄位，請確認是 CA08 轉出的原檔。"); return; }
         allRows=[]; stores=[];
         for(var i=h+1;i<grid.length;i++){
           var name=String(grid[i][cn]||"").trim(); if(!name) continue;
           var st=cs>=0?String(grid[i][cs]||"").trim():"全部";
-          allRows.push({store:st,cat:cc>=0?String(grid[i][cc]||"").trim():"",name:name,qty:qty(grid[i][cq])});
+          allRows.push({store:st,cat:cc>=0?String(grid[i][cc]||"").trim():"",name:name,
+                        qty:qty(grid[i][cq]), cost:cv>=0?qty(grid[i][cv]):0});
           if(stores.indexOf(st)<0) stores.push(st);
         }
         stores.sort(function(a,b){
@@ -735,7 +757,31 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     var aOnly=[],bOnly=[];
     scmsItems.forEach(function(s,i){ if(!usedS[i]) aOnly.push(s) });
     d.forEach(function(x,j){ if(!usedD[j]) bOnly.push(x) });
-    lastResult={same:same,up:up,down:down,aOnly:aOnly,bOnly:bOnly,store:$("store").value};
+
+    // 高單價的抽出來獨立一區，其餘五類只留一般配件（每項只會出現在一個地方）
+    var hv=[];
+    function sift(arr, kind, pick){
+      var keep=[];
+      arr.forEach(function(x){
+        var o=pick(x);
+        if(isHV(o.name,o.cost)) hv.push({name:o.name,scms:o.scms,daher:o.daher,diff:o.diff,kind:kind});
+        else keep.push(x);
+      });
+      return keep;
+    }
+    up   = sift(up,   "SCMS多", function(x){return {name:x.d.name,scms:x.s.qty,daher:x.d.qty,diff:x.diff,cost:x.d.cost}});
+    down = sift(down, "大禾多", function(x){return {name:x.d.name,scms:x.s.qty,daher:x.d.qty,diff:x.diff,cost:x.d.cost}});
+    same = sift(same, "一致",   function(x){return {name:x.d.name,scms:x.s.qty,daher:x.d.qty,diff:0,cost:x.d.cost}});
+    aOnly= sift(aOnly,"SCMS有大禾無", function(x){return {name:x.name+(x.color?(" "+x.color):""),scms:x.qty,daher:0,diff:x.qty,cost:0}});
+    bOnly= sift(bOnly,"大禾有SCMS沒出現", function(x){return {name:x.name,scms:0,daher:x.qty,diff:-x.qty,cost:x.cost}});
+    // 有差異的排前面，再依金額大的優先
+    var ORDER={"SCMS多":0,"大禾多":1,"SCMS有大禾無":2,"大禾有SCMS沒出現":3,"一致":4};
+    hv.sort(function(a,b){
+      if(ORDER[a.kind]!==ORDER[b.kind]) return ORDER[a.kind]-ORDER[b.kind];
+      return Math.abs(b.diff)-Math.abs(a.diff);
+    });
+
+    lastResult={same:same,up:up,down:down,aOnly:aOnly,bOnly:bOnly,hv:hv,store:$("store").value};
     render();
   }
 
@@ -764,10 +810,20 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       '<span style="margin-left:auto"></span><button class="mini" id="expxls">匯出 Excel</button>'+
       '<button class="mini" id="prt">列印</button></div>';
 
+    var hv=r.hv||[], hvDiff=hv.filter(function(x){return x.kind!=="一致"}).length;
     html+='<div class="scores">'+
       '<div class="score todo"><p class="k">需要處理</p><p class="v">'+todo+'<small>項</small></p></div>'+
       '<div class="score fine"><p class="k">兩邊一致</p><p class="v">'+r.same.length+'<small>項</small></p></div>'+
       '</div>';
+
+    // 高單價獨立一區，排在所有分類前面
+    html+=group("hv","💰 高單價品項","不可直接銷貨",hv,function(x){
+      return '<td><span class="kd"><b>'+x.kind+'</b></span>'+esc(x.name)+'</td>'+
+             '<td class="num">'+(x.scms||"—")+' ／ '+(x.daher||"—")+'</td>'+
+             '<td class="num"><strong>'+(x.kind==="一致"?"—":(x.diff>0?"+"+x.diff:x.diff))+'</strong></td>';
+    },"這些是高單價品項（主商品、手錶、耳機，或大禾成本達門檻的配件），已從下面各分類抽出來獨立核對。"+
+      "<strong>差異不可直接銷貨沖掉</strong>，請依公司程序另案處理。",
+      true,["分類／品名","SCMS ／ 大禾","差異"]);
 
     html+=group("up","🔺 SCMS多、大禾少","要銷貨／補調撥",r.up,function(x){
       return '<td>'+esc(x.d.name)+'</td><td class="num">'+x.s.qty+' ／ '+x.d.qty+'</td><td class="num"><strong>+'+x.diff+'</strong></td>';
@@ -846,7 +902,15 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       .map(function(x){ return {name:x.name, scms:0, daher:x.qty, last:""} });
     var same=r.same.map(function(x){ return {name:x.d.name, scms:x.s.qty, daher:x.d.qty, last:""} });
 
+    var hvRows=(r.hv||[]).map(function(x){
+      return {name:x.name, scms:x.scms, daher:x.daher,
+              last:x.kind+(x.kind==="一致"?"":"　差異 "+(x.diff>0?"+"+x.diff:x.diff))};
+    });
+
     var sheets=[
+      {key:"⚠高單價(不可銷貨)", rows:hvRows, head:["No.","品名","SCMS","大禾","分類／差異"], diffCol:false,
+       title:ST+" A MODEL ("+dp.md+")— 💰 高單價品項，不可直接銷貨",
+       note:src+"|處理:差異不可直接銷貨沖掉,請依公司程序另案處理。本頁品項已從其他分頁抽出,不重複計算"},
       {key:"SCMS多(要銷貨)", rows:up, head:H1, diffCol:true,
        title:ST+" A MODEL 差異("+dp.md+")— 🔺 SCMS多、大禾少",
        note:src+"|處理:SCMS 沒銷貨→要銷貨;或調給分店未調出→補調撥"},
