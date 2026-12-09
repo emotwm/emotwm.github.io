@@ -269,6 +269,17 @@ textarea.inp{min-height:68px;resize:vertical}
 
 /* 統計表 */
 .scrollx{overflow-x:auto}
+.hcard h2 .hlast{font-size:13px;font-weight:400;color:var(--muted);margin-left:8px}
+.hrow{display:grid;grid-template-columns:minmax(150px,1.1fr) 150px 2.4fr;gap:6px 14px;align-items:start;padding:10px 0;border-top:1px solid var(--line)}
+.hrow:first-of-type{border-top:0}
+.hrow .hn{font-weight:800;font-size:15px}
+.hrow .hl{font-size:15px;font-weight:800;color:var(--hot-d);white-space:nowrap}
+.hrow .hl small{display:block;font-size:12.5px;font-weight:400;color:var(--muted)}
+.hch{display:flex;flex-wrap:wrap;gap:6px}
+.hch span{font-size:13.5px;border-radius:8px;padding:3px 9px;background:#F1F7F2;color:#2F6B45;border:1px solid #D6E9DC;white-space:nowrap;font-variant-numeric:tabular-nums}
+.hch span.ing{background:#FFF4EA;color:#B4561B;border-color:#F6D9C0}
+.hch span b{font-weight:800}
+@media(max-width:640px){.hrow{grid-template-columns:1fr auto}.hrow .hch{grid-column:1/-1}}
 table.st{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
 table.st th,table.st td{padding:7px 8px;border-bottom:1px solid #F1E6DA;text-align:right;white-space:nowrap}
 table.st th:first-child,table.st td:first-child{text-align:left;white-space:normal}
@@ -354,7 +365,7 @@ table.st td.z{color:#D5CBBF}
      supplyRequests/{id}    申請單 {store,items:[{id,name,unit,qty}],by,remark,status,
                                     createdTs,orderedTs,shippedTs,cancelTs,hqNote,...}
    ═══════════════════════════════════════════════════════════ */
-const VER='2026.11.30b';
+const VER='2026.12.09a';
 const STORES=['鼎山店','陽明店','後昌店','仁雄店','凱旋店'];
 const FLOW=['已申請','已訂貨','已出貨','已入庫'];
 const DEFAULT_ITEMS=[
@@ -400,6 +411,7 @@ const HQ_ADDR={company:'倚盟電訊有限公司',taxId:'27707232',addr:'807高�
 let FILT={st:'pending',store:'all'};
 let SHOW_N=30;
 let STAT_MONTH='';
+let HIST_STORE='all', HIST_ITEM='toner_first', HIST_ALL={};
 let STAT_SHIPPED=false;
 let SENDING=false;
 
@@ -461,7 +473,7 @@ function initHeader(){
 function tabsDef(){
   if(IS_ADMIN){
     const n1=REQS.filter(r=>r.status==='已申請').length, n2=REQS.filter(isWait).length;
-    return [['list','申請單',n1+n2],['items','品項管理',0],['vendors','廠商',0],['stats','用量統計',0],['stores','門市資料',0]];
+    return [['list','申請單',n1+n2],['items','品項管理',0],['hist','訂購紀錄',0],['vendors','廠商',0],['stats','用量統計',0],['stores','門市資料',0]];
   }
   const n=REQS.filter(r=>r.status==='已申請'||isWait(r)).length;
   return [['apply','申請耗材',0],['mine','我的申請',n]];
@@ -479,6 +491,7 @@ function render(){
   else if(TAB==='list')m.innerHTML=vList();
   else if(TAB==='items')m.innerHTML=vItems();
   else if(TAB==='vendors')m.innerHTML=vVendors();
+  else if(TAB==='hist')m.innerHTML=vHist();
   else if(TAB==='stats')m.innerHTML=vStats();
   else if(TAB==='stores')m.innerHTML=vStores();
   $('sbar').style.display=TAB==='apply'?'':'none';
@@ -1172,6 +1185,40 @@ async function delVend(i){
   VENDORS=list;
   if(a.some((x,k)=>x.vendorId!==((ITEMS||DEFAULT_ITEMS)[k].vendorId)))await saveItems(a,'已刪除「'+v.name+'」');
   closeOv();render();
+}
+
+/* ══════════ 總部：訂購紀錄（哪間店、哪天訂過什麼） ══════════ */
+function fmtDY(ts){if(!ts)return '';const d=new Date(ts);return (d.getFullYear()!==new Date().getFullYear()?d.getFullYear()+'/':'')+(d.getMonth()+1)+'/'+d.getDate();}
+function daysAgo(ts){const a=new Date();a.setHours(0,0,0,0);const b=new Date(ts);b.setHours(0,0,0,0);const n=Math.round((a-b)/864e5);return n<=0?'今天':n===1?'昨天':n+' 天前';}
+function vHist(){
+  if(!REQS_LOADED)return `<div class="card"><div class="empty">讀取中…</div></div>`;
+  const its=(ITEMS||DEFAULT_ITEMS);
+  if(HIST_ITEM==='toner_first'){const t=its.find(i=>i.perPrinter&&i.active!==false);HIST_ITEM=t?t.id:'all';}
+  const used=new Set();REQS.forEach(r=>(r.items||[]).forEach(x=>used.add(x.other?'__other':x.id)));
+  const opts=[['all','全部品項'],...its.filter(i=>used.has(i.id)||i.active!==false).map(i=>[i.id,i.name]),...(used.has('__other')?[['__other','其他（門市自填）']]:[])];
+  let h=`<div class="filt"><select class="dd" onchange="HIST_ITEM=this.value;render()" aria-label="品項">${opts.map(([k,t])=>`<option value="${esc(k)}" ${k===HIST_ITEM?'selected':''}>${esc(t)}</option>`).join('')}</select>
+    <select class="dd" onchange="HIST_STORE=this.value;render()" aria-label="門市"><option value="all">全部門市</option>${STORES.map(st=>`<option value="${esc(st)}" ${st===HIST_STORE?'selected':''}>${esc(st)}</option>`).join('')}</select></div>`;
+  h+=`<div class="note info">依「門市申請日」列出，不含已取消。<span style="color:#2F6B45">綠色</span>＝已收到／已完成，<span style="color:#B4561B">橘色</span>＝還在處理中。</div>`;
+  const rs=REQS.filter(r=>r.status!=='已取消'&&(HIST_STORE==='all'||r.store===HIST_STORE));
+  const stores=HIST_STORE==='all'?STORES.slice():[HIST_STORE];
+  REQS.forEach(r=>{if(!stores.includes(r.store)&&(HIST_STORE==='all'))stores.push(r.store);});
+  stores.forEach(st=>{
+    const m={};
+    rs.filter(r=>r.store===st).forEach(r=>(r.items||[]).forEach(x=>{
+      if(!x.qty)return;const g=x.other?'__other':x.id;if(HIST_ITEM!=='all'&&g!==HIST_ITEM)return;
+      const k=(x.other?'其他：':'')+x.name+'|'+uD(x.unit||'');
+      (m[k]=m[k]||{n:(x.other?'其他：':'')+x.name,u:uD(x.unit||''),ev:[]}).ev.push({ts:r.createdTs,q:x.qty,done:r.status==='已出貨'||r.status==='已入庫'});
+    }));
+    const rows=Object.values(m).map(v=>{v.ev.sort((a,b)=>b.ts-a.ts);v.last=v.ev[0].ts;return v;}).sort((a,b)=>b.last-a.last);
+    const last=rows.length?Math.max(...rows.map(v=>v.last)):0;
+    h+=`<div class="card hcard"><h2>${esc(st)}${last?`<span class="hlast">最近一次 ${fmtDY(last)}（${daysAgo(last)}）</span>`:''}</h2>`;
+    if(!rows.length)h+=`<div class="empty" style="padding:14px">沒有${HIST_ITEM==='all'?'':'這個品項的'}紀錄</div>`;
+    h+=rows.map(v=>{const key=encodeURIComponent(st+'|'+v.n),all=HIST_ALL[key],ev=all?v.ev:v.ev.slice(0,8);
+      return `<div class="hrow"><div class="hn">${esc(v.n)}</div><div class="hl">${fmtDY(v.last)}<small>${daysAgo(v.last)}・共 ${v.ev.length} 次</small></div>
+      <div class="hch">${ev.map(e=>`<span class="${e.done?'':'ing'}">${fmtDY(e.ts)} <b>×${e.q}</b>${esc(v.u)}</span>`).join('')}${v.ev.length>8&&!all?`<button class="btn sm ghost" onclick="HIST_ALL['${key.replace(/'/g,'%27')}']=1;render()">看全部 ${v.ev.length} 次</button>`:''}</div></div>`;}).join('');
+    h+='</div>';
+  });
+  return h;
 }
 
 /* ══════════ 總部：用量統計 ══════════ */
