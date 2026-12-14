@@ -223,7 +223,21 @@ textarea.inp{min-height:68px;resize:vertical}
 .seg button{border:0;background:none;border-radius:9px;padding:6px 11px;font-size:13.5px;color:var(--muted);font-weight:700}
 .seg button.on{background:var(--peach);color:var(--hot-d)}
 .dd{padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:14px;font-weight:700;color:var(--ink)}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+.kpi.on{border:2px solid var(--hot);box-shadow:0 2px 10px rgba(232,90,40,.15);padding:9px 11px}
+.kpi.zero b{color:#CFC4B8!important}
+.kpi small{display:block;font-size:11.5px;color:var(--muted);margin-top:1px}
+.sub{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin:0 2px 12px;font-size:13.5px}
+.sub a{color:var(--muted);cursor:pointer;text-decoration:none;font-weight:700}
+.sub a.on{color:var(--hot-d);text-decoration:underline;text-underline-offset:3px}
+.sub .dd{margin-left:auto}
+.todo{background:#fff;border-left:5px solid var(--hot);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:15px;line-height:1.6}
+.todo b{color:var(--hot-d)}
+.rq-sum{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;color:var(--muted);margin-top:6px}
+.rq-sum .rmk{color:#B42318;font-weight:700}
+.rq-act .wait{font-size:13px;color:var(--muted);align-self:center;margin-right:auto}
+.mlist{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.mlist .btn{justify-content:flex-start;text-align:left;width:100%;padding:12px 14px;font-size:15px}
 .kpi.k4 b{color:#7A3FA0}
 .vtag{font-size:11.5px;font-weight:700;border-radius:6px;padding:1px 7px}
 .vtag.vend{background:#EEF3E8;color:#3F6B2A}
@@ -373,7 +387,7 @@ table.st td.z{color:#D5CBBF}
      supplyRequests/{id}    申請單 {store,items:[{id,name,unit,qty}],by,remark,status,
                                     createdTs,orderedTs,shippedTs,cancelTs,hqNote,...}
    ═══════════════════════════════════════════════════════════ */
-const VER='2026.12.14a';
+const VER='2026.12.14c';
 const STORES=['鼎山店','陽明店','後昌店','仁雄店','凱旋店'];
 const FLOW=['已申請','已訂貨','已出貨','已入庫'];
 const DEFAULT_ITEMS=[
@@ -683,20 +697,25 @@ function rqCard(r,admin){
   let h=`<div class="rq"><div class="rq-top">`;
   if(admin)h+=`<span class="rq-store">${esc(r.store)}</span>`;
   if(admin&&vendNameR(r))h+=`<span class="vtag vend">🏭 ${esc(vendNameR(r))}</span>`;
-  h+=`<span class="rq-date">${fmtDT(r.createdTs)}</span><span class="vtag v-${viaOf(r)}">${VIA_NAME[viaOf(r)]}</span><span class="pill p-${esc(r.status)}">${esc(r.status==='已申請'?(viaOf(r)==='hq'?(admin&&r.hqOrderedTs?'已向廠商訂・等貨到總部':'等待總部寄出'):'等待總部訂貨'):r.status==='已訂貨'?'已訂貨・等廠商寄到':r.status==='已寄出'?'總部已寄出・等收貨':r.status==='已出貨'?(admin?'門市已收到・待入庫大禾':'已收到'):r.status==='已入庫'?(admin?'已完成':'已收到'):r.status)}</span></div>`;
-  if(admin){const c=storeCfg(r.store);if(c&&(c.company||c.taxId||c.addr))h+=`<div class="rq-co"><span>${esc(c.company||'')}${c.taxId?`・統編 <b>${esc(c.taxId)}</b>`:''}<br>${esc(c.addr||'')}</span><button class="btn sm ghost" onclick="copyCo('${esc(r.store)}')">📋 複製</button></div>`;}
-  h+=flowHtml(r,admin);
+  h+=`<span class="rq-date">${admin?fmtD(r.createdTs):fmtDT(r.createdTs)}</span>${admin?'':`<span class="vtag v-${viaOf(r)}">${VIA_NAME[viaOf(r)]}</span>`}<span class="pill p-${esc(r.status)}">${esc(r.status==='已申請'?(viaOf(r)==='hq'?(admin&&r.hqOrderedTs?'已向廠商訂・等貨到總部':'等待總部寄出'):'等待總部訂貨'):r.status==='已訂貨'?'已訂貨・等廠商寄到':r.status==='已寄出'?'總部已寄出・等收貨':r.status==='已出貨'?(admin?'門市已收到・待入庫大禾':'已收到'):r.status==='已入庫'?(admin?'已完成':'已收到'):r.status)}</span></div>`;
+  if(false){const c=storeCfg(r.store);if(c&&(c.company||c.taxId||c.addr))h+=`<div class="rq-co"><span>${esc(c.company||'')}${c.taxId?`・統編 <b>${esc(c.taxId)}</b>`:''}<br>${esc(c.addr||'')}</span><button class="btn sm ghost" onclick="copyCo('${esc(r.store)}')">📋 複製</button></div>`;}
+  if(!admin)h+=flowHtml(r,admin);
   if((r.items||[]).length)h+=`<div class="rq-items">${r.items.map(x=>`<span class="chip${x.orig!=null&&x.orig!==x.qty?' chg':''}">${x.other?'<small class="tag o">其他</small> ':''}${esc(x.name)}<b>×${x.qty}</b>${esc(uD(x.unit))}${x.orig!=null&&x.orig!==x.qty?` <small>(原 ${x.orig})</small>`:''}</span>`).join('')}</div>`;
   let meta=[];
+  if(admin){const m=[];if(r.by)m.push(`申請人 ${esc(r.by)}`);if(r.remark)m.push(`<span class="rmk">備註：${esc(r.remark)}</span>`);
+    if((r.status==='已出貨'||r.status==='已入庫')&&r.shippedTs)m.push(`${r.recvBy==='store'?'門市收到':'總部標記到貨'} ${fmtD(r.shippedTs)}`);
+    if(r.status==='已入庫'&&r.stockedTs)m.push(`入庫 ${fmtD(r.stockedTs)}`);
+    if(r.status==='已取消')m.push(`${r.cancelBy==='admin'?'總部':'門市'} ${fmtD(r.cancelTs)} 取消`);
+    if(m.length)h+=`<div class="rq-sum">${m.join('<span>・</span>')}</div>`;}
+  else{
   if(r.by)meta.push(`申請人 <b>${esc(r.by)}</b>`);
   if(r.remark)meta.push(`備註：${esc(r.remark)}`);
   if(r.status==='已取消')meta.push(`${r.cancelBy==='admin'?'總部':'門市'}於 ${fmtDT(r.cancelTs)} 取消`);
   if(r.status==='已入庫'&&r.stockedTs)meta.push(`總部入庫大禾 ${fmtDT(r.stockedTs)}`);
   if((r.status==='已出貨'||r.status==='已入庫')&&r.shippedTs)meta.push(`${r.recvBy==='store'?'門市確認收到':'總部標記到貨'} ${fmtDT(r.shippedTs)}`);
-  if(meta.length)h+=`<div class="rq-meta">${meta.join('<br>')}</div>`;
+  if(meta.length)h+=`<div class="rq-meta">${meta.join('<br>')}</div>`;}
   if(r.hqNote)h+=`<div class="rq-hq">總部：${esc(r.hqNote)}</div>`;
   if(r.photoCount)h+=`<button class="btn sm phbtn" onclick="showPhotos('${r.id}')">📷 看收貨單（${r.photoCount} 張）</button>`;
-  else if(admin&&(r.status==='已出貨'||r.status==='已入庫'))h+=`<div class="hint" style="margin-top:6px">門市沒有附收貨單照片</div>`;
   const acts=admin?adminActs(r):storeActs(r);
   if(acts)h+=`<div class="rq-act">${acts}</div>`;
   return h+'</div>';
@@ -802,17 +821,20 @@ function vList(){
   if(!REQS_LOADED)return `<div class="card"><div class="empty">讀取中…</div></div>`;
   const n1=REQS.filter(isPendD).length, nH=REQS.filter(isPendH).length, n2=REQS.filter(isWait).length;
   const n3=REQS.filter(r=>r.status==='已出貨').length;
-  let h=`<div class="kpis">
-    <button class="kpi k1" onclick="setF('st','pendD')"><span>待訂貨（廠商直送）</span><b>${n1}</b></button>
-    <button class="kpi k4" onclick="setF('st','pendH')"><span>待寄出（總部寄）</span><b>${nH}</b></button>
-    <button class="kpi k2" onclick="setF('st','wait')"><span>待到貨</span><b>${n2}</b></button>
-    <button class="kpi k3" onclick="setF('st','已出貨')"><span>待入庫大禾</span><b>${n3}</b></button></div>`;
-  h+=`<div class="filt"><div class="seg">${ST_OPTS.map(([k,t])=>`<button class="${FILT.st===k?'on':''}" onclick="setF('st','${k}')">${t}</button>`).join('')}</div>
+  /* 一進來自動跳到第一個有事要做的步驟 */
+  if(FILT.st==='pending')FILT.st=n1?'pendD':nH?'pendH':n3?'已出貨':n2?'wait':'pendD';
+  const K=(k,cls,t,n,sub)=>`<button class="kpi ${cls}${FILT.st===k?' on':''}${n?'':' zero'}" onclick="setF('st','${k}')"><span>${t}</span><b>${n}</b><small>${sub}</small></button>`;
+  let h=`<div class="kpis">${K('pendD','k1','① 要訂貨',n1,'廠商直送門市')}${K('pendH','k4','② 要寄出',nH,'總部寄給門市')}${K('已出貨','k3','③ 要入庫大禾',n3,'門市已收到碳粉匣')}${K('wait','k2','等到貨',n2,'不用做事，等門市按收到')}</div>`;
+  h+=`<div class="sub">${[['已入庫','已完成'],['已取消','已取消'],['all','全部紀錄']].map(([k,t])=>`<a class="${FILT.st===k?'on':''}" onclick="setF('st','${k}')">${t}</a>`).join('')}
     <select class="dd" onchange="setF('store',this.value)" aria-label="門市"><option value="all">全部門市</option>${STORES.map(s=>`<option ${FILT.store===s?'selected':''}>${s}</option>`).join('')}</select></div>`;
-  /* 待訂貨彙總：總部一次下訂用 */
-  if((FILT.st==='pending'||FILT.st==='pendD')&&REQS.some(r=>isPendD(r)&&(FILT.store==='all'||r.store===FILT.store)))h+=sumHtml();
-  if((FILT.st==='pending'||FILT.st==='已出貨')&&REQS.some(r=>r.status==='已出貨'&&(FILT.store==='all'||r.store===FILT.store)))h+=sumHtmlIn();
-  if((FILT.st==='pending'||FILT.st==='pendH')&&REQS.some(r=>isPendH(r)&&(FILT.store==='all'||r.store===FILT.store)))h+=sumHtmlH();
+  const TODO={pendD:'向廠商下訂 → 按 <b>「我已訂貨」</b>，門市會收到通知。下面已經依廠商幫你加總好了。',
+    pendH:'把東西寄給門市 → 按 <b>「我已寄出」</b>，門市會收到通知。沒有貨的，按「⋯ 更多」→ 部分寄出。',
+    '已出貨':'在大禾做入庫 → 按 <b>「已入庫大禾」</b>，這張就完成了。',
+    wait:'這些已經訂了／寄了，<b>不用做事</b>，等門市收到後按「我收到貨了」。'};
+  if(TODO[FILT.st])h+=`<div class="todo">${TODO[FILT.st]}</div>`;
+  if(FILT.st==='pendD'&&REQS.some(r=>isPendD(r)&&(FILT.store==='all'||r.store===FILT.store)))h+=sumHtml();
+  if(FILT.st==='已出貨'&&REQS.some(r=>r.status==='已出貨'&&(FILT.store==='all'||r.store===FILT.store)))h+=sumHtmlIn();
+  if(FILT.st==='pendH'&&REQS.some(r=>isPendH(r)&&(FILT.store==='all'||r.store===FILT.store)))h+=sumHtmlH();
   const list=REQS.filter(r=>{
     if(FILT.store!=='all'&&r.store!==FILT.store)return false;
     if(FILT.st==='pending')return r.status==='已申請'||isWait(r)||r.status==='已出貨';
@@ -825,7 +847,7 @@ function vList(){
     if(FILT.st==='pending'){const o={'已申請':0,'已訂貨':1,'已寄出':1,'已出貨':2};if(o[a.status]!==o[b.status])return o[a.status]-o[b.status];return a.createdTs-b.createdTs;}
     return (b.shippedTs||b.createdTs)-(a.shippedTs||a.createdTs);
   });
-  if(!list.length)h+=`<div class="card"><div class="empty">${FILT.st==='pending'?'🎉 目前沒有待處理的申請':'沒有符合的申請單'}</div></div>`;
+  if(!list.length)h+=`<div class="card"><div class="empty">${['pendD','pendH','已出貨','wait'].includes(FILT.st)?'🎉 這一步沒有要處理的':'沒有符合的申請單'}</div></div>`;
   else{
     h+=list.slice(0,SHOW_N).map(r=>rqCard(r,true)).join('');
     if(list.length>SHOW_N)h+=`<div style="text-align:center"><button class="btn" onclick="SHOW_N+=30;render()">顯示更多（還有 ${list.length-SHOW_N} 張）</button></div>`;
@@ -847,11 +869,11 @@ function sumHtmlIn(){
   const pend=REQS.filter(r=>r.status==='已出貨'&&(FILT.store==='all'||r.store===FILT.store));
   const by={};
   pend.forEach(r=>(r.items||[]).forEach(x=>{if(!x.qty)return;const k=x.name+'|'+uD(x.unit);(by[r.store]=by[r.store]||{})[k]=(by[r.store][k]||{n:x.name,u:uD(x.unit),q:0});by[r.store][k].q+=x.qty;}));
-  let h=`<div class="sum sumIn"><h3>📥 待入庫大禾<small>${pend.length} 張門市已收到，依店列出要入庫的品項</small></h3>`;
+  let h=`<div class="sum sumIn"><h3>📥 要入庫的東西<small>${pend.length} 張</small></h3>`;
   Object.keys(by).sort((a,b)=>storeIdx(a)-storeIdx(b)).forEach(st=>{
     h+=`<div class="srow"><b>${esc(st)}</b><span class="by" style="flex:2.4;color:var(--ink);font-size:13.5px">${Object.values(by[st]).map(v=>esc(v.n)+' ×'+v.q+esc(v.u)).join('、')}</span></div>`;
   });
-  h+=`<div class="rq-act"><button class="btn stk sm" onclick="askBatchStock()">這 ${pend.length} 張全部標記「已入庫大禾」</button></div></div>`;
+  h+=`<div class="rq-act"><button class="btn stk sm" onclick="askBatchStock()">✅ 已入庫大禾（${pend.length} 張）</button></div></div>`;
   return h;
 }
 function askBatchStock(){
@@ -869,18 +891,23 @@ async function doBatchStock(){
 function sumHtmlH(){
   const pend=REQS.filter(r=>isPendH(r)&&(FILT.store==='all'||r.store===FILT.store));
   const remarks=pend.filter(r=>r.remark).length;
-  let h=`<div class="sum sumH"><h3>📦 待寄出彙總<small>${pend.length} 張，總部要準備的量，依廠商分開</small></h3>`;
+  let h=`<div class="sum sumH"><h3>📦 要寄出的東西<small>${pend.length} 張</small></h3>`;
   vendGroups(pend).forEach(([vid,g])=>{
     const todo=g.filter(r=>!r.hqOrderedTs), done=g.filter(r=>r.hqOrderedTs);
     h+=`<div class="vgrp">${vendHead(vid,g)}`+sumRows(g);
     if(done.length)h+=`<div class="hint" style="margin-top:4px">其中 ${done.length} 張已向廠商訂貨，等貨到總部（${done.map(r=>esc(r.store.replace('店',''))).join('、')}）</div>`;
-    h+=`<div class="rq-act">`;
-    if(todo.length)h+=`<button class="btn sm" onclick="openLine('${vid}','hq')">📋 複製 LINE（合計寄總部）</button><button class="btn sm ghost" onclick="askHqOrd('${vid}')">${todo.length} 張標記「已向廠商訂」</button>`;
-    h+=`<button class="btn blu sm" onclick="askBatchSend('${vid}')">貨到了，${g.length} 張全部寄出給門市</button></div></div>`;
+    h+=`<div class="rq-act"><button class="btn sm ghost" onclick="vendMore('${vid}','h')">⋯ 更多</button><button class="btn blu sm" onclick="askBatchSend('${vid}')">✅ 我已寄出（${g.length} 張）</button></div></div>`;
   });
-  if(remarks)h+=`<div class="hint" style="margin-top:6px">另有 ${remarks} 張附備註，請看下面的單子。</div>`;
-  h+=`<div class="hint" style="margin-top:6px">總部有現貨就直接寄；不夠先跟廠商訂（寄到總部），到了再按「寄出給門市」，門市會收到通知。也可以在下面每張單分開按「標記已寄出」。</div></div>`;
+  if(remarks)h+=`<div class="hint" style="margin-top:6px">⚠️ 有 ${remarks} 張附備註，看下面紅字。</div>`;
+  h+=`</div>`;
   return h;
+}
+function vendMore(vid,k){
+  const v=vendById(vid),L=[];
+  if(k==='d'){L.push(['📦 這次改成總部統一訂（寄到總部再發）',`askToHq('${vid}')`]);}
+  else{const todo=pendHV(vid).filter(r=>!r.hqOrderedTs).length;
+    if(todo){L.push(['📋 複製 LINE 給業務（合計，寄到總部）',`openLine('${vid}','hq')`]);L.push([`🛒 先記錄「已向廠商訂、等貨到總部」（${todo} 張）`,`askHqOrd('${vid}')`]);}}
+  openOv(`<h3>${v?esc(v.name):'未指定廠商'}</h3><div class="mlist">${L.map(([t,js])=>`<button class="btn" onclick="closeOv();${js}">${t}</button>`).join('')||'<div class="hint">沒有其他動作</div>'}</div><div class="ov-foot"><button class="btn" onclick="closeOv()">關閉</button></div>`);
 }
 function pendHV(vid){return REQS.filter(r=>isPendH(r)&&vendOf(r)===vid&&(FILT.store==='all'||r.store===FILT.store));}
 function askHqOrd(vid){
@@ -910,13 +937,13 @@ async function doBatchSend(vid){
 function sumHtml(){
   const pend=REQS.filter(r=>isPendD(r)&&(FILT.store==='all'||r.store===FILT.store));
   const remarks=pend.filter(r=>r.remark).length;
-  let h=`<div class="sum"><h3>🛒 待訂貨彙總（廠商直送門市）<small>${pend.length} 張申請，依廠商分開，照這個下訂</small></h3>`;
+  let h=`<div class="sum"><h3>🛒 要訂的東西<small>${pend.length} 張，依廠商加總</small></h3>`;
   vendGroups(pend).forEach(([vid,g])=>{
     h+=`<div class="vgrp">${vendHead(vid,g)}`+sumRows(g);
-    h+=`<div class="rq-act"><button class="btn sm" onclick="openLine('${vid}','direct')">📋 複製 LINE（直送各店）</button><button class="btn sm ghost" onclick="askToHq('${vid}')">📦 這次改成總部統一訂</button><button class="btn blu sm" onclick="askBatchOrder('${vid}')">${g.length} 張全部標記「已訂貨」</button></div></div>`;
+    h+=`<div class="rq-act"><button class="btn sm ghost" onclick="vendMore('${vid}','d')">⋯ 更多</button><button class="btn sm" onclick="openLine('${vid}','direct')">📋 複製 LINE 給業務</button><button class="btn blu sm" onclick="askBatchOrder('${vid}')">✅ 我已訂貨（${g.length} 張）</button></div></div>`;
   });
-  if(remarks)h+=`<div class="hint" style="margin-top:6px">另有 ${remarks} 張附備註，請看下面的單子。</div>`;
-  h+=`<div class="hint" style="margin-top:6px">「這次改成總部統一訂」＝這家的單全部改成寄到總部、再由總部寄給各店（移到上面的 📦 待寄出）。</div></div>`;
+  if(remarks)h+=`<div class="hint" style="margin-top:6px">⚠️ 有 ${remarks} 張附備註，看下面紅字。</div>`;
+  h+=`</div>`;
   return h;
 }
 function pendDV(vid){return REQS.filter(r=>isPendD(r)&&(vid===undefined||vendOf(r)===vid)&&(FILT.store==='all'||r.store===FILT.store));}
@@ -989,15 +1016,58 @@ function copyLine(){
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(done,()=>fallbackCopy(t,done));else fallbackCopy(t,done);
 }
 function adminActs(r){
-  const id=r.id;let a=[];
-  a.push(`<button class="btn sm ghost" onclick="openEdit('${id}')">改數量／備註</button>`);
-  if(r.status==='已申請'){const hq=viaOf(r)==='hq';a.push(`<button class="btn sm ghost" onclick="setVia('${id}','${hq?'direct':'hq'}')">改成${hq?'廠商直送':'總部寄出'}</button>`);a.push(`<button class="btn sm dng" onclick="askCancel('${id}',true)">取消</button>`);a.push(hq?`<button class="btn sm blu" onclick="setSt('${id}','已寄出')">標記已寄出</button>`:`<button class="btn sm blu" onclick="setSt('${id}','已訂貨')">標記已訂貨</button>`);}
-  else if(r.status==='已寄出'){a.push(`<button class="btn sm ghost" onclick="setSt('${id}','已申請')">退回待寄出</button>`);a.push(`<button class="btn sm ok" onclick="setSt('${id}','已出貨')">標記已到貨</button>`);}
-  else if(r.status==='已訂貨'){a.push(`<button class="btn sm ghost" onclick="setSt('${id}','已申請')">退回待訂貨</button>`);a.push(`<button class="btn sm ok" onclick="setSt('${id}','已出貨')">標記已到貨</button>`);}
-  else if(r.status==='已出貨'){a.push(`<button class="btn sm ghost" onclick="setSt('${id}','${viaOf(r)==='hq'?'已寄出':'已訂貨'}')">退回待到貨</button>`);a.push(`<button class="btn sm stk" onclick="setSt('${id}','已入庫')">${needStock(r)?'標記已入庫大禾':'結案'}</button>`);}
-  else if(r.status==='已入庫'){a.push(needStock(r)?`<button class="btn sm ghost" onclick="setSt('${id}','已出貨')">退回待入庫</button>`:`<button class="btn sm ghost" onclick="setSt('${id}','${viaOf(r)==='hq'?'已寄出':'已訂貨'}')">退回待到貨</button>`);}
-  else if(r.status==='已取消'){a.push(`<button class="btn sm ghost" onclick="setSt('${id}','已申請')">恢復申請</button>`);a.push(`<button class="btn sm dng" onclick="askDel('${id}')">刪除</button>`);}
-  return a.join('');
+  const id=r.id,hq=viaOf(r)==='hq';let main='';
+  if(r.status==='已申請')main=hq?`<button class="btn blu sm" onclick="setSt('${id}','已寄出')">✅ 我已寄出</button>`:`<button class="btn blu sm" onclick="setSt('${id}','已訂貨')">✅ 我已訂貨</button>`;
+  else if(r.status==='已訂貨'||r.status==='已寄出')main=`<span class="wait">等門市按「收到」</span>`;
+  else if(r.status==='已出貨')main=`<button class="btn stk sm" onclick="setSt('${id}','已入庫')">✅ ${needStock(r)?'已入庫大禾':'結案'}</button>`;
+  else if(r.status==='已取消')main=`<button class="btn sm" onclick="setSt('${id}','已申請')">恢復申請</button>`;
+  return `<button class="btn sm ghost" onclick="cardMore('${id}')">⋯ 更多</button>`+main;
+}
+function cardMore(id){
+  const r=REQS.find(x=>x.id===id);if(!r)return;const hq=viaOf(r)==='hq',L=[];
+  L.push(['✏️ 改數量／寫備註給門市',`openEdit('${id}')`]);
+  if(r.status==='已申請'){
+    if((r.items||[]).length)L.push([`✂️ 部分${hq?'寄出':'訂貨'}（有些沒貨）`,`askPart('${id}')`]);
+    L.push([hq?'🚚 改成廠商直送門市':'📦 改成總部寄出',`setVia('${id}','${hq?'direct':'hq'}')`]);
+    L.push(['🗑️ 取消這張申請',`askCancel('${id}',true)`,'dng']);}
+  if(r.status==='已訂貨'||r.status==='已寄出'){L.push(['📬 門市忘了按，幫他標記已到貨',`setSt('${id}','已出貨')`]);L.push([`↩️ 退回「${hq?'要寄出':'要訂貨'}」`,`setSt('${id}','已申請')`]);}
+  if(r.status==='已出貨')L.push(['↩️ 退回「等到貨」',`setSt('${id}','${hq?'已寄出':'已訂貨'}')`]);
+  if(r.status==='已入庫')L.push([needStock(r)?'↩️ 退回「要入庫大禾」':'↩️ 退回「等到貨」',needStock(r)?`setSt('${id}','已出貨')`:`setSt('${id}','${hq?'已寄出':'已訂貨'}')`]);
+  if(r.status==='已取消')L.push(['🗑️ 永久刪除',`askDel('${id}')`,'dng']);
+  L.push(['📋 複製這間店的抬頭／統編／地址',`copyCo('${esc(r.store)}')`]);
+  openOv(`<h3>${esc(r.store)} ${fmtD(r.createdTs)}</h3><div class="hint">${esc(itemsBrief(r.items))}</div><div class="mlist">${L.map(([t,js,c])=>`<button class="btn ${c||''}" onclick="closeOv();${js}">${t}</button>`).join('')}</div><div class="ov-foot"><button class="btn" onclick="closeOv()">關閉</button></div>`);
+}
+/* ── 部分寄出／部分訂貨：有貨的先走，沒貨的拆成一張新單留在待處理 ── */
+let PART_NOTE='';
+function askPart(id){
+  const r=REQS.find(x=>x.id===id);if(!r)return;const hq=viaOf(r)==='hq',w=hq?'寄出':'訂貨';
+  let h=`<h3>部分${w}：${esc(r.store)} ${fmtD(r.createdTs)}</h3><div class="hint" style="margin-bottom:6px">填這次真的${w}的數量（沒貨填 0）。沒${w}的會拆成一張新單，留在「待${w}」，有貨再處理；門市看得到。</div>`;
+  h+=(r.items||[]).map((x,i)=>`<div class="erow"><span>${esc(x.name)} <small class="hint">申請 ${x.qty}</small></span><div class="step"><input type="number" inputmode="numeric" min="0" max="${x.qty}" id="pq${i}" value="${x.qty}" style="border:0;width:64px" aria-label="${esc(x.name)} 這次${w}數量"></div><span class="unit">${esc(uD(x.unit))}</span></div>`).join('');
+  h+=`<div class="ov-foot"><button class="btn" onclick="closeOv()">取消</button><button class="btn blu" id="ptBtn" onclick="doPart('${id}')">確定${w}</button></div>`;
+  openOv(h);
+}
+async function doPart(id){
+  if(!fbReady()){toast('還在連線，請稍候');return;}
+  const r=REQS.find(x=>x.id===id);if(!r)return;const hq=viaOf(r)==='hq',st=hq?'已寄出':'已訂貨';
+  const sent=[],rest=[];
+  (r.items||[]).forEach((x,i)=>{let q=parseInt($('pq'+i).value,10);if(!(q>=0))q=x.qty;q=Math.min(q,x.qty);
+    const base={...x};delete base.orig;
+    if(q>0)sent.push({...base,qty:q});
+    if(x.qty-q>0)rest.push({...base,qty:x.qty-q});});
+  if(!sent.length){toast('這次沒有要'+(hq?'寄出':'訂貨')+'的東西');return;}
+  $('ptBtn').disabled=true;
+  try{
+    if(rest.length){
+      const nd={store:r.store,storeKey:r.storeKey||'',by:r.by||'',remark:r.remark||'',via:viaOf(r),vendorId:vendOf(r),vendorName:vendNameR(r)||'',
+        needStock:rest.some(x=>!x.other&&needStockItem(itemById(x.id))),status:'已申請',createdTs:r.createdTs||Date.now(),actingAdmin:!!r.actingAdmin,
+        splitFrom:id,hqNote:`${fmtD(Date.now())} 先${hq?'寄':'訂'}了一部分，這些等有貨`,items:rest};
+      await FB.addMany([nd]);
+      PART_NOTE=`\n還沒${hq?'寄':'訂'}：${itemsBrief(rest)}（有貨再${hq?'寄':'訂'}）`;
+    }
+    await setSt(id,st,{items:sent,needStock:sent.some(x=>!x.other&&needStockItem(itemById(x.id)))});
+    closeOv();
+    if(rest.length)toast(`已${hq?'寄出':'訂貨'} ${sent.length} 項，沒貨的 ${rest.length} 項拆成新單留在待${hq?'寄出':'訂貨'}`,4000);
+  }catch(e){$('ptBtn').disabled=false;toast('❌ 更新失敗，請再試一次');console.error(e);}
 }
 async function setVia(id,v){
   if(!fbReady()){toast('還在連線，請稍候');return;}
@@ -1014,8 +1084,9 @@ async function setSt(id,st,extra){
   if(st==='已出貨'){const r=REQS.find(x=>x.id===id);if(r&&viaOf(r)==='hq'){if(!r.sentTs)p.sentTs=now;}else if(r&&!r.orderedTs)p.orderedTs=now;p.shippedTs=now;p.recvBy=IS_ADMIN?'admin':'store';
     if(r&&!needStock(r))p.status='已入庫';}   /* 不是碳粉匣：收到就結案，不用入庫大禾 */
   try{await FB.upd(id,p);
-    if(st==='已寄出'&&IS_ADMIN){const r=REQS.find(x=>x.id===id);if(r&&r.store)pushTo(r.store,'📦 耗材已寄出',`總部已寄出：${itemsBrief(r.items)}，貨到了請按「我收到貨了」`);}
-    if(st==='已訂貨'&&IS_ADMIN){const r=REQS.find(x=>x.id===id);if(r&&r.store)pushTo(r.store,'🛒 耗材已訂貨',`總部已訂貨，廠商會直接寄到門市：${itemsBrief(r.items)}`);}
+    const PN=PART_NOTE;PART_NOTE='';
+    if(st==='已寄出'&&IS_ADMIN){const r=REQS.find(x=>x.id===id);if(r&&r.store)pushTo(r.store,'📦 耗材已寄出',`總部已寄出：${itemsBrief(p.items||r.items)}，貨到了請按「我收到貨了」${PN}`);}
+    if(st==='已訂貨'&&IS_ADMIN){const r=REQS.find(x=>x.id===id);if(r&&r.store)pushTo(r.store,'🛒 耗材已訂貨',`總部已訂貨，廠商會直接寄到門市：${itemsBrief(p.items||r.items)}${PN}`);}
     toast(p.status==='已入庫'&&st==='已出貨'?(IS_ADMIN?'已標記到貨，這張完成':'✅ 已確認收到，謝謝'):st==='已入庫'?'已標記完成':st==='已寄出'?'已標記：已寄出，門市會收到通知':st==='已訂貨'?'已標記：已訂貨，門市會收到通知':st==='已出貨'?(IS_ADMIN?'已標記：已到貨':'✅ 已確認收到，謝謝'):'已更新');}
   catch(e){toast('❌ 更新失敗，請再試一次');console.error(e);}
 }
