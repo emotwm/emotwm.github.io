@@ -270,13 +270,13 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
   function qty(v){ if(v===null||v===undefined) return 0; var n=parseFloat(String(v).replace(/,/g,"").trim()); return isNaN(n)?0:n; }
   function stripA(s){ return String(s).replace(/^\s*\(A\)\s*-?\s*/i,"").trim(); }
 
-  /* ===== 高單價品項 =====
-     兩種判斷方式：
-       (1) 品名關鍵字 —— AirPods、Apple Watch 這類主商品，大禾配件檔沒有它們的成本可查
-       (2) 大禾成本達門檻 —— Apple Pencil、記憶卡、行動電源這類有建在配件檔裡的
-     門檻要調就改下面的數字（單位：元）；設 0 代表只看品名、不看成本。 */
-  var HV_COST = 1500;
-  var HV_RE = /AirPods|Apple\s*Watch|Galaxy\s*Watch|Pixel\s*Watch|Redmi\s*Watch|Galaxy\s*Buds|Pixel\s*Buds|Enco\s*Clip|Buds\s*Clip|WF-C\d|兒童手錶|智慧手錶|藍牙喇叭|揚聲器|Marshall|Stockwell|Bose|SoundLink|AI眼鏡|AR眼鏡|XREAL|VIVE\s*Eagle|Even\s*Realities|遊戲掌機|G\s*CLOUD|閱讀器|Kobo|Pencil|路由器|Archer|滑鼠|鍵盤/i;
+  /* ===== 主商品／唯一碼商品 =====
+     Apple Watch、AirPods 這類在大禾是「行動電話類(唯一)」，CA08 轉出時已被排除，
+     但 SCMS 盤點單上有，若放任它們落進「SCMS有、大禾無」就會被當成要銷貨——
+     後昌就是這樣把手錶銷掉的。這裡把它們抽出來獨立顯示，且不算差異。
+     HV_COST 設大於 0 可以另外把大禾成本達門檻的配件也拉進來（預設關閉）。 */
+  var HV_COST = 0;
+  var HV_RE = /AirPods|Apple\s*Watch|Galaxy\s*Watch|Pixel\s*Watch|Redmi\s*Watch|Galaxy\s*Buds|Pixel\s*Buds|Enco\s*Clip|Buds\s*Clip|WF-C\d|兒童手錶|智慧手錶|藍牙喇叭|揚聲器|Marshall|Stockwell|Bose|SoundLink|AI眼鏡|AR眼鏡|XREAL|VIVE\s*Eagle|Even\s*Realities|遊戲掌機|G\s*CLOUD|閱讀器|Kobo|路由器|Archer|滑鼠|鍵盤/i;
   // 「AirPods 耳機保護套」是殼不是 AirPods，排除掉；真的貴的仍會被成本門檻抓到
   var HV_NOT = /保護套|保護殼|保護貼|保護框/;
   function isHV(name, cost){
@@ -817,13 +817,15 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
       '</div>';
 
     // 高單價獨立一區，排在所有分類前面
-    html+=group("hv","💰 高單價品項","不可直接銷貨",hv,function(x){
-      return '<td><span class="kd"><b>'+x.kind+'</b></span>'+esc(x.name)+'</td>'+
-             '<td class="num">'+(x.scms||"—")+' ／ '+(x.daher||"—")+'</td>'+
-             '<td class="num"><strong>'+(x.kind==="一致"?"—":(x.diff>0?"+"+x.diff:x.diff))+'</strong></td>';
-    },"這些是高單價品項（主商品、手錶、耳機，或大禾成本達門檻的配件），已從下面各分類抽出來獨立核對。"+
-      "<strong>差異不可直接銷貨沖掉</strong>，請依公司程序另案處理。",
-      true,["分類／品名","SCMS ／ 大禾","差異"]);
+    html+=group("hv","💰 主商品／手錶／耳機","不可銷貨",hv,function(x){
+      var dh = x.daher ? String(x.daher) : "已排除";
+      return '<td>'+esc(x.name)+'</td>'+
+             '<td class="num">'+(x.scms||"—")+'</td>'+
+             '<td class="num" style="color:#8A5A00">'+dh+'</td>';
+    },"Apple Watch、AirPods 這類主商品在大禾屬於「行動電話類(唯一)」，CA08 轉出時已排除，"+
+      "所以<strong>不列入配件比對、也不會算差異</strong>。<strong>一律不可銷貨</strong>，"+
+      "數量有疑問請另行查大禾唯一碼庫存。",
+      true,["品名","SCMS 數量","大禾"]);
 
     html+=group("up","🔺 SCMS多、大禾少","要銷貨／補調撥",r.up,function(x){
       return '<td>'+esc(x.d.name)+'</td><td class="num">'+x.s.qty+' ／ '+x.d.qty+'</td><td class="num"><strong>+'+x.diff+'</strong></td>';
@@ -903,14 +905,14 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     var same=r.same.map(function(x){ return {name:x.d.name, scms:x.s.qty, daher:x.d.qty, last:""} });
 
     var hvRows=(r.hv||[]).map(function(x){
-      return {name:x.name, scms:x.scms, daher:x.daher,
-              last:x.kind+(x.kind==="一致"?"":"　差異 "+(x.diff>0?"+"+x.diff:x.diff))};
+      return {name:x.name, scms:x.scms, daher:x.daher||"已排除", last:"不列入比對，不可銷貨"};
     });
 
     var sheets=[
-      {key:"⚠高單價(不可銷貨)", rows:hvRows, head:["No.","品名","SCMS","大禾","分類／差異"], diffCol:false,
-       title:ST+" A MODEL ("+dp.md+")— 💰 高單價品項，不可直接銷貨",
-       note:src+"|處理:差異不可直接銷貨沖掉,請依公司程序另案處理。本頁品項已從其他分頁抽出,不重複計算"},
+      {key:"⚠主商品(不可銷貨)", rows:hvRows, head:["No.","品名","SCMS","大禾","說明"], diffCol:false,
+       title:ST+" A MODEL ("+dp.md+")— 💰 主商品／手錶／耳機，不可銷貨",
+       note:"這些在大禾屬於「行動電話類(唯一)」,CA08 轉出時已排除,不列入配件比對、不算差異。"+
+            "一律不可銷貨;數量有疑問請另查大禾唯一碼庫存。本頁品項不計入其他分頁"},
       {key:"SCMS多(要銷貨)", rows:up, head:H1, diffCol:true,
        title:ST+" A MODEL 差異("+dp.md+")— 🔺 SCMS多、大禾少",
        note:src+"|處理:SCMS 沒銷貨→要銷貨;或調給分店未調出→補調撥"},
