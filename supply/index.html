@@ -96,6 +96,15 @@ input,select,textarea{font-family:inherit;font-size:16px}
 .step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 .irow.sel .step{border-color:var(--hot)}
 .irow.ihead{padding-bottom:2px}
+.irow.gh{cursor:pointer}
+.gtog{flex:none;display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:9px 14px;font-size:14.5px;font-weight:700;color:var(--ink);font-family:inherit;cursor:pointer;min-height:44px}
+.gtog:hover{border-color:var(--hot)}
+.gtog .ar{transition:transform .2s;color:var(--muted)}
+.gh.open .gtog .ar{transform:rotate(180deg)}
+.gh.has .gtog{border-color:var(--hot);background:var(--peach);color:var(--hot-d)}
+.gsum{font-size:13.5px;font-weight:700;color:var(--hot-d);margin-top:2px}
+.gbody{padding-bottom:6px}
+.gbody[hidden]{display:none}
 .irow.isub{padding:6px 0 6px 16px;border-top:0}
 .irow.isub .iname b{font-size:15px;font-weight:500;position:relative}
 .irow.isub .iname b::before{content:'';position:absolute;left:-12px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--line)}
@@ -387,7 +396,7 @@ table.st td.z{color:#D5CBBF}
      supplyRequests/{id}    申請單 {store,items:[{id,name,unit,qty}],by,remark,status,
                                     createdTs,orderedTs,shippedTs,cancelTs,hqNote,...}
    ═══════════════════════════════════════════════════════════ */
-const VER='2026.12.14c';
+const VER='2026.12.17a';
 const STORES=['鼎山店','陽明店','後昌店','仁雄店','凱旋店'];
 const FLOW=['已申請','已訂貨','已出貨','已入庫'];
 const DEFAULT_ITEMS=[
@@ -547,21 +556,20 @@ function vApply(){
     const cat=it.cat||'其他';
     if(cat!==lastCat){h+=`<div class="cat">${esc(cat)}</div>`;lastCat=cat;}
     const op=optsOf(it), prs=it.perPrinter?printersOf(MY_STORE):[];
+    const word=it.perPrinter?'選顏色':'選規格';
     if(modelsOf(it,MY_STORE)!==null){
       modelsOf(it,MY_STORE).forEach((m,k)=>{
-        if(op.length){h+=`<div class="irow ihead"><div class="iname"><b>${esc(it.name)}・${esc(m)}</b></div></div>`;op.forEach((o,j)=>{h+=rowHtml(it.id+'@i'+k+'#'+j,o,'',it.unit,true);});}
+        if(op.length)h+=grpHtml(it.id+'@i'+k,it.name+'・'+m,'',op.map((o,j)=>({key:it.id+'@i'+k+'#'+j,label:o})),it.unit,word);
         else h+=rowHtml(it.id+'@i'+k,it.name+'・'+m,it.note,it.unit,false);
       });
     }else if(prs.length){
       prs.forEach((pr,pi)=>{
-        h+=`<div class="irow ihead"><div class="iname"><b>${esc(it.name)}・${esc(pShort(pr))}</b><div>${esc(pr.model||'')}${pr.cons?`｜碳粉型號 <b class="cons">${esc(pr.cons)}</b>`:''}</div></div></div>`;
-        if(op.length)op.forEach((o,k)=>{h+=rowHtml(it.id+'@'+pi+'#'+k,o,'',it.unit,true);});
-        else h+=rowHtml(it.id+'@'+pi,'數量','',it.unit,true);
+        const sub=`${esc(pr.model||'')}${pr.cons?`｜碳粉型號 <b class="cons">${esc(pr.cons)}</b>`:''}`;
+        if(op.length)h+=grpHtml(it.id+'@'+pi,it.name+'・'+pShort(pr),sub,op.map((o,k)=>({key:it.id+'@'+pi+'#'+k,label:o})),it.unit,word);
+        else h+=rowHtml(it.id+'@'+pi,it.name+'・'+pShort(pr),pr.model||'',it.unit,false);
       });
-    }else if(op.length){
-      h+=`<div class="irow ihead"><div class="iname"><b>${esc(it.name)}</b>${it.note?`<div>${esc(it.note)}</div>`:''}</div></div>`;
-      op.forEach((o,k)=>{h+=rowHtml(it.id+'_'+k,o,'',it.unit,true);});
-    }else h+=rowHtml(it.id,it.name,it.note,it.unit,false);
+    }else if(op.length)h+=grpHtml(it.id,it.name,it.note?esc(it.note):'',op.map((o,k)=>({key:it.id+'_'+k,label:o})),it.unit,word);
+    else h+=rowHtml(it.id,it.name,it.note,it.unit,false);
   });
   h+=`</div>`;
   /* 其他：清單裡沒有的，門市自己填 */
@@ -576,10 +584,25 @@ function vApply(){
   </div>`;
   return h;
 }
-function rowHtml(key,label,note,unit,sub){
+/* ── 有顏色／規格的品項：平常收起來只顯示一行，按「選顏色」才展開 ── */
+const G_KEYS={}, KEY2G={}, G_OPEN={};
+function grpHtml(gid,title,subHtml,keys,unit,word){
+  if(keys.length===1){const k=keys[0];KEY2G[k.key]=null;   /* 只有一種規格：直接一行 */
+    return rowHtml(k.key,title,null,unit,false,(subHtml?subHtml+'・':'')+esc(k.label));}
+  G_KEYS[gid]={keys,unit};keys.forEach(k=>KEY2G[k.key]=gid);
+  const has=keys.some(k=>CART[k.key]),open=G_OPEN[gid]!==undefined?G_OPEN[gid]:has;
+  return `<div class="irow gh${open?' open':''}${has?' has':''}" id="gh_${gid}" onclick="togG('${gid}')">
+      <div class="iname"><b>${esc(title)}</b>${subHtml?`<div>${subHtml}</div>`:''}<div class="gsum" id="gs_${gid}">${gSum(gid)}</div></div>
+      <button class="gtog" type="button" aria-expanded="${open}" aria-controls="g_${gid}">${word}<span class="ar">▾</span></button></div>
+    <div class="gbody" id="g_${gid}" ${open?'':'hidden'}>${keys.map(k=>rowHtml(k.key,k.label,'',unit,true)).join('')}</div>`;
+}
+function gSum(gid){const g=G_KEYS[gid];if(!g)return '';return g.keys.filter(k=>CART[k.key]).map(k=>esc(k.label)+' ×'+CART[k.key]).join('、');}
+function togG(gid){const b=$('g_'+gid),hd=$('gh_'+gid);if(!b)return;const open=b.hidden;b.hidden=!open;G_OPEN[gid]=open;hd.classList.toggle('open',open);hd.querySelector('.gtog').setAttribute('aria-expanded',open);}
+function updG(gid){if(!gid||!$('gs_'+gid))return;$('gs_'+gid).innerHTML=gSum(gid);$('gh_'+gid).classList.toggle('has',G_KEYS[gid].keys.some(k=>CART[k.key]));}
+function rowHtml(key,label,note,unit,sub,noteHtml){
   const q=CART[key]||0;
   return `<div class="irow${q?' sel':''}${sub?' isub':''}" id="r_${key}">
-      <div class="iname"><b>${esc(label)}</b>${note?`<div>${esc(note)}</div>`:''}</div>
+      <div class="iname"><b>${esc(label)}</b>${noteHtml?`<div>${noteHtml}</div>`:note?`<div>${esc(note)}</div>`:''}</div>
       <div class="step"><button onclick="adj('${key}',-1)" ${q?'':'disabled'} aria-label="減少">−</button><input type="number" inputmode="numeric" min="0" max="999" value="${q||''}" placeholder="0" onchange="setQ('${key}',this.value)" aria-label="${esc(label)} 數量"><button onclick="adj('${key}',1)" aria-label="增加">＋</button></div>
       <span class="unit">${esc(unit||'')}</span>
     </div>`;
@@ -602,6 +625,7 @@ function setQ(id,v){
   if(q)CART[id]=q;else delete CART[id];
   const row=$('r_'+id);
   if(row){row.classList.toggle('sel',!!q);row.querySelector('input').value=q||'';row.querySelector('button').disabled=!q;}
+  updG(KEY2G[id]);
   updBar();
 }
 function cartLines(){
@@ -671,7 +695,7 @@ async function doSend(){
     await FB.addMany(docs);
     if(!SSO.actingAdmin)pushTo('admin','🧻 新耗材申請',`${MY_STORE} ${who}：${itemsBrief(ls)||'（只有備註）'}${remark?'｜'+remark.slice(0,30):''}`);
     lsSet('sup:who:'+MY_STORE,who);lsSet('sup:draft:'+MY_STORE,'');
-    CART={};OTHERS=[{name:'',qty:0,unit:''}];SENDING=false;closeOv();toast(docs&&docs.length>1?`✅ 已送出（依廠商、送貨方式分成 ${docs.length} 張追蹤）`:'✅ 已送出，總部會看到');go('mine');
+    CART={};for(const k in G_OPEN)delete G_OPEN[k];OTHERS=[{name:'',qty:0,unit:''}];SENDING=false;closeOv();toast(docs&&docs.length>1?`✅ 已送出（依廠商、送貨方式分成 ${docs.length} 張追蹤）`:'✅ 已送出，總部會看到');go('mine');
   }catch(e){
     SENDING=false;if(b){b.disabled=false;b.textContent='重新送出';}updBar();
     toast('❌ 送出失敗，資料還在，請檢查網路後再按一次',4000);console.error(e);
