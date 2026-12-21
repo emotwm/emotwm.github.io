@@ -48,14 +48,22 @@ input,select,textarea{font-family:inherit;font-size:16px}
   padding:7px 11px;font-size:12.5px;text-decoration:none;white-space:nowrap}
 
 /* 分頁 */
-.tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+.tabs{display:flex;gap:8px;margin:-4px -6px 2px;overflow-x:auto;scrollbar-width:none;padding:4px 6px 14px}
 .tabs::-webkit-scrollbar{display:none}
-.tab{flex:none;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:999px;
-  padding:8px 16px;font-size:14px;font-weight:700;white-space:nowrap}
-.tab.on{background:var(--hot);border-color:var(--hot);color:#fff;box-shadow:0 2px 6px rgba(232,84,30,.25)}
+.tab{flex:none;border:1px solid #E8DCCF;background:linear-gradient(#fff,#F7F0E8);color:#6B5E53;border-radius:999px;
+  padding:9px 18px;font-size:14.5px;font-weight:800;white-space:nowrap;cursor:pointer;font-family:inherit;
+  box-shadow:0 3px 0 #E2D4C5,0 4px 10px rgba(120,80,40,.10);transition:transform .08s,box-shadow .08s}
+.tab:hover{background:linear-gradient(#fff,#FFF1E6);color:var(--hot-d)}
+.tab:active{transform:translateY(2px);box-shadow:0 1px 0 #E2D4C5,0 2px 4px rgba(120,80,40,.10)}
+.tab.on{background:linear-gradient(#FF7A3D,#E8541E);border-color:#D94B17;color:#fff;
+  box-shadow:0 3px 0 #B83F12,0 6px 14px rgba(232,84,30,.35);text-shadow:0 1px 0 rgba(0,0,0,.15)}
 .tab .n{display:inline-block;min-width:20px;margin-left:5px;padding:0 6px;border-radius:999px;
   background:var(--peach);color:var(--hot-d);font-size:12px}
 .tab.on .n{background:#fff;color:var(--hot)}
+.subtabs{display:flex;gap:4px;margin:0 0 14px;background:#EFE6DC;border-radius:14px;padding:4px;width:max-content;max-width:100%;overflow-x:auto;box-shadow:inset 0 2px 4px rgba(120,80,40,.15)}
+.subtabs button{flex:none;border:0;background:none;border-radius:10px;padding:8px 16px;font-size:14px;color:#7A6B5E;font-weight:800;font-family:inherit;cursor:pointer;transition:background .1s}
+.subtabs button:hover{color:var(--hot-d)}
+.subtabs button.on{background:linear-gradient(#fff,#FFF6EF);color:var(--hot-d);box-shadow:0 2px 0 #E2D4C5,0 3px 8px rgba(120,80,40,.15)}
 
 .conn{display:none;background:var(--s1-bg);color:var(--s1);border-radius:10px;padding:9px 12px;
   font-size:13px;margin-bottom:10px}
@@ -370,6 +378,7 @@ table.st td.z{color:#D5CBBF}
     <a class="hubbtn" href="/" title="回倚盟工具箱">☰ 回工具箱</a>
   </header>
   <nav class="tabs" id="tabs"></nav>
+  <nav class="subtabs" id="subtabs" style="display:none"></nav>
   <div class="conn" id="conn">連線中…</div>
   <div class="pushbar" id="pushbar"></div>
   <main id="main"></main>
@@ -396,8 +405,8 @@ table.st td.z{color:#D5CBBF}
      supplyRequests/{id}    申請單 {store,items:[{id,name,unit,qty}],by,remark,status,
                                     createdTs,orderedTs,shippedTs,cancelTs,hqNote,...}
    ═══════════════════════════════════════════════════════════ */
-const VER='2026.12.17a';
-const STORES=['鼎山店','陽明店','後昌店','仁雄店','凱旋店'];
+const VER='2026.12.21d';
+const STORES=['鼎山店','陽明店','後昌店','仁雄店','凱旋店','總部'];
 const FLOW=['已申請','已訂貨','已出貨','已入庫'];
 const DEFAULT_ITEMS=[
   {id:'toner',name:'碳粉匣',unit:'個',cat:'事務用品',note:'',opts:['黑','藍','紅','黃'],perPrinter:true,via:'direct',active:true},
@@ -416,7 +425,10 @@ const DEFAULT_STORES=[
   {store:'仁雄店',company:'倚盟電訊有限公司-仁雄分公司',taxId:'59284566',addr:'814高雄市仁武區赤山里八德南路468號',
    printers:[{model:'HP Color LaserJet Enterprise MFP M480',short:'M480',cons:''},{model:'HP Color Laser 150a',short:'150a',cons:''}]},
   {store:'凱旋店',company:'倚盟電訊有限公司-凱旋分公司',taxId:'94152752',addr:'830高雄市鳳山區國泰里凱旋路246號1樓',
-   printers:[{model:'HP Color LaserJet Enterprise MFP M578',short:'M578',cons:''},{model:'HP Color Laser 150a',short:'150a',cons:''}]}
+   printers:[{model:'HP Color LaserJet Enterprise MFP M578',short:'M578',cons:''},{model:'HP Color Laser 150a',short:'150a',cons:''}]},
+  /* 2026-12-21 EMO：總部也要能申請碳粉匣（總部印表機 M181fw，碳粉 HP 204A） */
+  {store:'總部',company:'倚盟電訊有限公司',taxId:'27707232',addr:'807高雄市三民區灣愛里鼎山街241號2樓',
+   printers:[{model:'HP Color LaserJet Pro MFP M181fw',short:'M181fw',cons:'HP 204A'}]}
 ];
 
 /* ── 工具箱共用登入：沒有 emo:sso 就回首頁（本機開檔不擋，方便測試） ── */
@@ -425,7 +437,7 @@ try{SSO=JSON.parse(localStorage.getItem('emo:sso')||'null');}catch(e){}
 if((!SSO||!SSO.role)&&location.protocol!=='file:'){location.replace('/');}
 if(!SSO||!SSO.role){SSO={role:'admin',account:'test'};}   /* 本機測試預設總部 */
 const IS_ADMIN=SSO.role==='admin';
-const MY_STORE=IS_ADMIN?'':(SSO.store||'');
+let MY_STORE=IS_ADMIN?'':(SSO.store||'');   /* 總部在「總部申請」分頁時暫時設成 '總部' */
 
 /* ── 狀態 ── */
 let ITEMS=null;          /* null = 還沒讀到 */
@@ -455,7 +467,7 @@ function monthKey(ts){const d=new Date(ts);return d.getFullYear()+'-'+pad(d.getM
 function uid(){return 'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);}
 function toast(t,ms){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),ms||2400);}
 function optsOf(it){return Array.isArray(it.opts)?it.opts.filter(Boolean):[];}
-function storesCfg(){return STORES_CFG||DEFAULT_STORES;}
+function storesCfg(){const a=STORES_CFG||DEFAULT_STORES;const miss=DEFAULT_STORES.filter(d=>!a.some(x=>x.store===d.store));return miss.length?a.concat(miss):a;}
 function storeCfg(st){return storesCfg().find(x=>x.store===st)||null;}
 function printersOf(st){const c=storeCfg(st);return c&&Array.isArray(c.printers)?c.printers.filter(p=>p&&(p.short||p.model)):[];}
 function pShort(p){return p.short||p.model;}
@@ -515,20 +527,29 @@ function initHeader(){
 function tabsDef(){
   if(IS_ADMIN){
     const n1=REQS.filter(r=>r.status==='已申請').length, n2=REQS.filter(isWait).length;
-    return [['list','申請單',n1+n2],['items','品項管理',0],['hist','訂購紀錄',0],['vendors','廠商',0],['stats','用量統計',0],['stores','門市資料',0]];
+    return [['list','申請單',n1+n2],['hqapply','總部申請',0],['rec','紀錄',0],['set','設定',0]];
   }
   const n=REQS.filter(r=>r.status==='已申請'||isWait(r)).length;
   return [['apply','申請耗材',0],['mine','我的申請',n]];
 }
+/* 總部分頁分大類：紀錄＝訂購紀錄＋用量統計；設定＝品項＋廠商＋門市資料 */
+const TAB_GROUPS={rec:[['hist','訂購紀錄'],['stats','用量統計']],set:[['items','品項'],['vendors','廠商'],['stores','門市資料']]};
+const TAB_LAST={rec:'hist',set:'items'};
+function groupOf(t){return Object.keys(TAB_GROUPS).find(g=>TAB_GROUPS[g].some(x=>x[0]===t))||null;}
 function renderTabs(){
-  $('tabs').innerHTML=tabsDef().map(([k,t,n])=>`<button class="tab${TAB===k?' on':''}" onclick="go('${k}')">${t}${n?`<span class="n">${n}</span>`:''}</button>`).join('');
+  const g=groupOf(TAB);
+  $('tabs').innerHTML=tabsDef().map(([k,t,n])=>`<button class="tab${TAB===k||g===k?' on':''}" onclick="go('${k}')">${t}${n?`<span class="n">${n}</span>`:''}</button>`).join('');
+  const sb=$('subtabs');
+  if(g){sb.style.display='';sb.innerHTML=TAB_GROUPS[g].map(([k,t])=>`<button class="${TAB===k?'on':''}" onclick="go('${k}')">${t}</button>`).join('');}
+  else{sb.style.display='none';sb.innerHTML='';}
 }
-function go(t){TAB=t;SHOW_N=30;render();window.scrollTo(0,0);}
+function go(t){if(TAB_GROUPS[t])t=TAB_LAST[t];const g=groupOf(t);if(g)TAB_LAST[g]=t;TAB=t;SHOW_N=30;render();window.scrollTo(0,0);}
 
 function render(){
   renderTabs();
   const m=$('main');
-  if(TAB==='apply')m.innerHTML=vApply();
+  if(IS_ADMIN)MY_STORE=TAB==='hqapply'?'總部':'';
+  if(TAB==='apply'||TAB==='hqapply')m.innerHTML=vApply();
   else if(TAB==='mine')m.innerHTML=vMine();
   else if(TAB==='list')m.innerHTML=vList();
   else if(TAB==='items')m.innerHTML=vItems();
@@ -536,7 +557,7 @@ function render(){
   else if(TAB==='hist')m.innerHTML=vHist();
   else if(TAB==='stats')m.innerHTML=vStats();
   else if(TAB==='stores')m.innerHTML=vStores();
-  $('sbar').style.display=TAB==='apply'?'':'none';
+  $('sbar').style.display=(TAB==='apply'||TAB==='hqapply')?'':'none';
   updBar();
 }
 
@@ -544,9 +565,9 @@ function render(){
 function vApply(){
   const items=activeItems();
   let h='';
-  const going=REQS.filter(r=>r.status==='已申請'||r.status==='已訂貨');
+  const going=REQS.filter(r=>r.store===MY_STORE&&(r.status==='已申請'||r.status==='已訂貨'||r.status==='已寄出'));
   if(going.length){
-    h+=`<div class="note info">目前有 <b>${going.length}</b> 張申請還在處理中。<button class="lnk" onclick="go('mine')">看進度 →</button></div>`;
+    h+=`<div class="note info">目前有 <b>${going.length}</b> 張申請還在處理中。<button class="lnk" onclick="${IS_ADMIN?`FILT.store='總部';go('list')`:`go('mine')`}">看進度 →</button></div>`;
   }
   if(!ITEMS&&!fbReady()){h+=`<div class="note warn">品項清單讀取中…（先顯示預設品項）</div>`;}
   h+=`<div class="card"><h2>要申請哪些耗材<small>按 ＋ 選數量</small></h2>`;
@@ -653,7 +674,7 @@ function cartLines(){
   return out;
 }
 function updBar(){
-  if(TAB!=='apply')return;
+  if(TAB!=='apply'&&TAB!=='hqapply')return;
   const ls=cartLines(), remark=($('fRemark')&&$('fRemark').value.trim())||'';
   $('sbarT').innerHTML=ls.length?`已選 <b>${ls.length}</b> 項・共 ${ls.reduce((a,b)=>a+b.qty,0)} 件`:(remark?'只填了備註':'還沒選品項');
   $('sbarBtn').disabled=SENDING||(!ls.length&&!remark);
@@ -693,9 +714,9 @@ async function doSend(){
     docs=Object.keys(gm).sort().map(k=>{const [via,vid]=k.split('|');const v=vendById(vid);const its=gm[k];return {...base,via,vendorId:vid,vendorName:v?v.name:'',needStock:its.some(x=>!x.other&&needStockItem(itemById(x.id))),items:its};});
     if(!docs.length)docs.push({...base,via:'hq',vendorId:'',vendorName:'',needStock:false,items:[]});   /* 只有備註 */
     await FB.addMany(docs);
-    if(!SSO.actingAdmin)pushTo('admin','🧻 新耗材申請',`${MY_STORE} ${who}：${itemsBrief(ls)||'（只有備註）'}${remark?'｜'+remark.slice(0,30):''}`);
+    if(!SSO.actingAdmin&&!IS_ADMIN)pushTo('admin','🧻 新耗材申請',`${MY_STORE} ${who}：${itemsBrief(ls)||'（只有備註）'}${remark?'｜'+remark.slice(0,30):''}`);
     lsSet('sup:who:'+MY_STORE,who);lsSet('sup:draft:'+MY_STORE,'');
-    CART={};for(const k in G_OPEN)delete G_OPEN[k];OTHERS=[{name:'',qty:0,unit:''}];SENDING=false;closeOv();toast(docs&&docs.length>1?`✅ 已送出（依廠商、送貨方式分成 ${docs.length} 張追蹤）`:'✅ 已送出，總部會看到');go('mine');
+    CART={};for(const k in G_OPEN)delete G_OPEN[k];OTHERS=[{name:'',qty:0,unit:''}];SENDING=false;closeOv();toast(docs&&docs.length>1?`✅ 已送出（依廠商、送貨方式分成 ${docs.length} 張追蹤）`:'✅ 已送出，總部會看到');go(IS_ADMIN?'list':'mine');
   }catch(e){
     SENDING=false;if(b){b.disabled=false;b.textContent='重新送出';}updBar();
     toast('❌ 送出失敗，資料還在，請檢查網路後再按一次',4000);console.error(e);
@@ -928,10 +949,41 @@ function sumHtmlH(){
 }
 function vendMore(vid,k){
   const v=vendById(vid),L=[];
+  const ids=(k==='d'?pendDV(vid):pendHV(vid)).map(r=>r.id);
+  L.push([`🏭 這 ${ids.length} 張改成跟別家廠商訂`,`askVend(${JSON.stringify(ids).replace(/"/g,"'")})`]);
   if(k==='d'){L.push(['📦 這次改成總部統一訂（寄到總部再發）',`askToHq('${vid}')`]);}
   else{const todo=pendHV(vid).filter(r=>!r.hqOrderedTs).length;
     if(todo){L.push(['📋 複製 LINE 給業務（合計，寄到總部）',`openLine('${vid}','hq')`]);L.push([`🛒 先記錄「已向廠商訂、等貨到總部」（${todo} 張）`,`askHqOrd('${vid}')`]);}}
   openOv(`<h3>${v?esc(v.name):'未指定廠商'}</h3><div class="mlist">${L.map(([t,js])=>`<button class="btn" onclick="closeOv();${js}">${t}</button>`).join('')||'<div class="hint">沒有其他動作</div>'}</div><div class="ov-foot"><button class="btn" onclick="closeOv()">關閉</button></div>`);
+}
+/* ── 改廠商：這幾張單改跟別家訂（可順便新增廠商） ── */
+let VEND_IDS=[];
+function askVend(ids){
+  VEND_IDS=ids;const rs=ids.map(id=>REQS.find(r=>r.id===id)).filter(Boolean);if(!rs.length)return;
+  const cur=vendOf(rs[0]);
+  openOv(`<h3>改成跟哪家廠商訂？</h3><div class="hint">${rs.map(r=>esc(r.store)+'：'+esc(itemsBrief(r.items))).join('<br>')}</div>
+    <div class="mlist">${vendList().map(v=>`<label class="chk" style="padding:8px 4px"><input type="radio" name="nv" value="${esc(v.id)}" ${v.id===cur?'checked':''}> <b>${esc(v.name)}</b>${v.id===cur?' <small class="hint">（現在）</small>':''}</label>`).join('')}
+      <label class="chk" style="padding:8px 4px"><input type="radio" name="nv" value="__new" id="nvNewR"> 新的廠商：<input class="inp" id="nvNew" placeholder="例：瑋台科技有限公司" style="flex:1" oninput="$('nvNewR').checked=true"></label></div>
+    <div class="hint" style="margin-top:6px">只改這幾張單；以後同品項要固定跟新廠商訂，到「設定 → 廠商」勾品項。</div>
+    <div class="ov-foot"><button class="btn" onclick="closeOv()">取消</button><button class="btn pri" id="nvBtn" onclick="doVend()">確定</button></div>`);
+}
+async function doVend(){
+  if(!fbReady()){toast('還在連線，請稍候');return;}
+  const sel=document.querySelector('input[name=nv]:checked');if(!sel){toast('請選一家廠商');return;}
+  let vid=sel.value,name='';
+  $('nvBtn').disabled=true;
+  try{
+    if(vid==='__new'){
+      name=$('nvNew').value.trim();if(!name){toast('請填新廠商名稱');$('nvBtn').disabled=false;return;}
+      const ex=vendList().find(v=>v.name===name);
+      if(ex)vid=ex.id;
+      else{const list=vendList().slice();const v={id:'v'+uid().slice(1),name,contact:'',phone:'',line:'',note:''};list.push(v);
+        await FB.saveVendors(list);VENDORS=list;vid=v.id;}
+    }
+    const v=vendById(vid);name=v?v.name:name;
+    await FB.batchUpd(VEND_IDS,{vendorId:vid,vendorName:name});
+    closeOv();toast(`已改成跟「${name}」訂`);render();
+  }catch(e){$('nvBtn').disabled=false;toast('❌ 更新失敗，請再試一次');console.error(e);}
 }
 function pendHV(vid){return REQS.filter(r=>isPendH(r)&&vendOf(r)===vid&&(FILT.store==='all'||r.store===FILT.store));}
 function askHqOrd(vid){
@@ -1042,7 +1094,7 @@ function copyLine(){
 function adminActs(r){
   const id=r.id,hq=viaOf(r)==='hq';let main='';
   if(r.status==='已申請')main=hq?`<button class="btn blu sm" onclick="setSt('${id}','已寄出')">✅ 我已寄出</button>`:`<button class="btn blu sm" onclick="setSt('${id}','已訂貨')">✅ 我已訂貨</button>`;
-  else if(r.status==='已訂貨'||r.status==='已寄出')main=`<span class="wait">等門市按「收到」</span>`;
+  else if(r.status==='已訂貨'||r.status==='已寄出')main=r.store==='總部'?`<button class="btn blu sm" onclick="setSt('${id}','已出貨')">✅ 總部收到了</button>`:`<span class="wait">等門市按「收到」</span>`;
   else if(r.status==='已出貨')main=`<button class="btn stk sm" onclick="setSt('${id}','已入庫')">✅ ${needStock(r)?'已入庫大禾':'結案'}</button>`;
   else if(r.status==='已取消')main=`<button class="btn sm" onclick="setSt('${id}','已申請')">恢復申請</button>`;
   return `<button class="btn sm ghost" onclick="cardMore('${id}')">⋯ 更多</button>`+main;
@@ -1058,6 +1110,7 @@ function cardMore(id){
   if(r.status==='已出貨')L.push(['↩️ 退回「等到貨」',`setSt('${id}','${hq?'已寄出':'已訂貨'}')`]);
   if(r.status==='已入庫')L.push([needStock(r)?'↩️ 退回「要入庫大禾」':'↩️ 退回「等到貨」',needStock(r)?`setSt('${id}','已出貨')`:`setSt('${id}','${hq?'已寄出':'已訂貨'}')`]);
   if(r.status==='已取消')L.push(['🗑️ 永久刪除',`askDel('${id}')`,'dng']);
+  if(r.status==='已申請'||r.status==='已訂貨'||r.status==='已寄出')L.push(['🏭 改成跟別家廠商訂',`askVend(['${id}'])`]);
   L.push(['📋 複製這間店的抬頭／統編／地址',`copyCo('${esc(r.store)}')`]);
   openOv(`<h3>${esc(r.store)} ${fmtD(r.createdTs)}</h3><div class="hint">${esc(itemsBrief(r.items))}</div><div class="mlist">${L.map(([t,js,c])=>`<button class="btn ${c||''}" onclick="closeOv();${js}">${t}</button>`).join('')}</div><div class="ov-foot"><button class="btn" onclick="closeOv()">關閉</button></div>`);
 }
@@ -1326,6 +1379,7 @@ function vHist(){
     }));
     const rows=Object.values(m).map(v=>{v.ev.sort((a,b)=>b.ts-a.ts);v.last=v.ev[0].ts;return v;}).sort((a,b)=>b.last-a.last);
     const last=rows.length?Math.max(...rows.map(v=>v.last)):0;
+    if(!rows.length&&st==='總部'&&HIST_STORE==='all')return;
     h+=`<div class="card hcard"><h2>${esc(st)}${last?`<span class="hlast">最近一次 ${fmtDY(last)}（${daysAgo(last)}）</span>`:''}</h2>`;
     if(!rows.length)h+=`<div class="empty" style="padding:14px">沒有${HIST_ITEM==='all'?'':'這個品項的'}紀錄</div>`;
     h+=rows.map(v=>{const key=encodeURIComponent(st+'|'+v.n),all=HIST_ALL[key],ev=all?v.ev:v.ev.slice(0,8);
@@ -1482,7 +1536,7 @@ window.onItems=function(list,exists){setTimeout(migNoStock,0);
   ITEMS=list;ITEMS_EXIST=exists;
   /* 總部第一次開：把預設品項存進去 */
   if(IS_ADMIN&&!exists&&fbReady())FB.saveItems(DEFAULT_ITEMS).catch(()=>{});
-  if(TAB!=='apply'||!document.activeElement||document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA')render();
+  if((TAB!=='apply'&&TAB!=='hqapply')||!document.activeElement||document.activeElement.tagName!=='INPUT'&&document.activeElement.tagName!=='TEXTAREA')render();
 };
 window.onStores=function(list,exists){STORES_CFG=list;STORES_EXIST=exists;
   if(IS_ADMIN&&!exists&&fbReady())FB.saveStores(DEFAULT_STORES).catch(()=>{});
@@ -1506,8 +1560,8 @@ function migNoStock(){
 }
 window.onReqs=function(list){REQS=list;REQS_LOADED=true;setTimeout(migNoStock,0);
   const ae=document.activeElement;
-  if(TAB==='apply'&&ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')){renderTabs();return;}  /* 正在打字不重畫 */
-  if($('ov').classList.contains('show')&&TAB!=='apply'){renderTabs();return;}
+  if((TAB==='apply'||TAB==='hqapply')&&ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')){renderTabs();return;}  /* 正在打字不重畫 */
+  if($('ov').classList.contains('show')&&TAB!=='apply'&&TAB!=='hqapply'){renderTabs();return;}
   render();
 };
 window.onConn=function(st,msg){const c=$('conn');
