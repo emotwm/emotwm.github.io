@@ -406,7 +406,7 @@ table.st td.z{color:#D5CBBF}
      supplyRequests/{id}    申請單 {store,items:[{id,name,unit,qty}],by,remark,status,
                                     createdTs,orderedTs,shippedTs,cancelTs,hqNote,...}
    ═══════════════════════════════════════════════════════════ */
-const VER='2026.12.21e';
+const VER='2026.12.21f';
 const STORES=['鼎山店','陽明店','後昌店','仁雄店','凱旋店','總部'];
 const FLOW=['已申請','已訂貨','已出貨','已入庫'];
 const DEFAULT_ITEMS=[
@@ -484,7 +484,12 @@ function priceList(){const t=tonerItem();
 function peVid(e){if(e.vid&&vendById(e.vid))return e.vid;if(e.vname){const v=vendList().find(v=>v.name.includes(e.vname)||e.vname.includes(v.name));if(v)return v.id;}return '';}
 function peName(e){const v=vendById(peVid(e));return v?v.name:(e.vname||'未指定廠商');}
 function pricesFor(sh,vid){const L=priceList().filter(e=>e.sh===sh&&hasP(e));if(vid===undefined)return L;return L.slice().sort((a,b)=>(peVid(b)===vid)-(peVid(a)===vid));}
-function priceTxtV(sh,opt,vid){return pricesFor(sh,vid).map(e=>`${peName(e)}：${priceTxt(e,opt)}`).join('；');}
+function priceTxtV(sh,opt,vid){const L=pricesFor(sh);if(!L.length)return '';
+  const mine=L.filter(e=>vid&&peVid(e)===vid),oth=L.filter(e=>!(vid&&peVid(e)===vid));
+  const v=vendById(vid);let t=mine.map(e=>`${peName(e)}：${priceTxt(e,opt)}`).join('；');
+  if(!mine.length&&v)t=`${v.name} 還沒填價格`;
+  if(oth.length)t+=(t?'　｜　':'')+'參考 '+oth.map(e=>`${peName(e)}：${priceTxt(e,opt)}`).join('；');
+  return t;}
 function tonerItem(){return (ITEMS||DEFAULT_ITEMS).find(i=>i.perPrinter)||null;}
 function priceOf(sh){return pricesFor(sh)[0]||null;}
 function fmtN(n){return (n||n===0)&&n!==''?Number(n).toLocaleString():'—';}
