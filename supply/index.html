@@ -138,6 +138,7 @@ input,select,textarea{font-family:inherit;font-size:16px}
 .ptab th:first-child,.ptab td:first-child{text-align:left}
 .ptab thead th{border-top:0;font-size:12.5px;color:var(--muted);font-weight:700}
 .ptab td.na{color:#B9AEA2}
+.ptab .vn{text-align:left!important}
 .ptab input{width:84px;text-align:right}
 .srow .pr{display:block;font-weight:400;font-size:12.5px;color:#2F6B45}
 .prow .unk,.mname .unk{color:#B9AEA2}
@@ -405,7 +406,7 @@ table.st td.z{color:#D5CBBF}
      supplyRequests/{id}    申請單 {store,items:[{id,name,unit,qty}],by,remark,status,
                                     createdTs,orderedTs,shippedTs,cancelTs,hqNote,...}
    ═══════════════════════════════════════════════════════════ */
-const VER='2026.12.21d';
+const VER='2026.12.21e';
 const STORES=['鼎山店','陽明店','後昌店','仁雄店','凱旋店','總部'];
 const FLOW=['已申請','已訂貨','已出貨','已入庫'];
 const DEFAULT_ITEMS=[
@@ -472,9 +473,20 @@ function storeCfg(st){return storesCfg().find(x=>x.store===st)||null;}
 function printersOf(st){const c=storeCfg(st);return c&&Array.isArray(c.printers)?c.printers.filter(p=>p&&(p.short||p.model)):[];}
 function pShort(p){return p.short||p.model;}
 /* ── 碳粉匣價格（依印表機簡稱；原廠／副廠 × 黑／彩）存在碳粉匣品項的 prices ── */
-const TONER_PRICE_DEF={'150a':{oemK:2205,oemC:2350,cmpK:1050,cmpC:1050}};
+/* 價格依「印表機＋廠商」分開記（2026-12-21 EMO：150a 這組是展新的報價） */
+const TONER_PRICE_DEF=[{sh:'150a',vname:'展新',oemK:2205,oemC:2350,cmpK:1050,cmpC:1050}];
+const PK=['oemK','oemC','cmpK','cmpC'];
+function hasP(e){return e&&PK.some(k=>e[k]!=null&&e[k]!=='');}
+function priceList(){const t=tonerItem();
+  if(t&&Array.isArray(t.priceList))return t.priceList;
+  if(t&&t.prices&&typeof t.prices==='object')return Object.keys(t.prices).map(sh=>({sh,vname:sh==='150a'?'展新':'',...t.prices[sh]})).filter(hasP);
+  return TONER_PRICE_DEF;}
+function peVid(e){if(e.vid&&vendById(e.vid))return e.vid;if(e.vname){const v=vendList().find(v=>v.name.includes(e.vname)||e.vname.includes(v.name));if(v)return v.id;}return '';}
+function peName(e){const v=vendById(peVid(e));return v?v.name:(e.vname||'未指定廠商');}
+function pricesFor(sh,vid){const L=priceList().filter(e=>e.sh===sh&&hasP(e));if(vid===undefined)return L;return L.slice().sort((a,b)=>(peVid(b)===vid)-(peVid(a)===vid));}
+function priceTxtV(sh,opt,vid){return pricesFor(sh,vid).map(e=>`${peName(e)}：${priceTxt(e,opt)}`).join('；');}
 function tonerItem(){return (ITEMS||DEFAULT_ITEMS).find(i=>i.perPrinter)||null;}
-function priceOf(sh){const t=tonerItem(),p=(t&&t.prices)||{};const r=p[sh]||TONER_PRICE_DEF[sh]||null;return r&&['oemK','oemC','cmpK','cmpC'].some(k=>r[k]!=null&&r[k]!=='')?r:null;}
+function priceOf(sh){return pricesFor(sh)[0]||null;}
 function fmtN(n){return (n||n===0)&&n!==''?Number(n).toLocaleString():'—';}
 function isBlack(opt){return /黑|K/i.test(opt||'');}
 function priceTxt(pr,opt){if(!pr)return '';
@@ -902,12 +914,12 @@ function vList(){
 function setF(k,v){FILT[k]=v;SHOW_N=30;render();}
 function sumRows(pend){
   const m={};
-  pend.forEach(r=>(r.items||[]).forEach(x=>{
+  pend.forEach(r=>{const vid=vendOf(r);(r.items||[]).forEach(x=>{
     const k=x.key||(x.other?'o:'+x.name:x.id)||x.name;
-    if(!m[k])m[k]={name:x.name,other:!!x.other,unit:x.unit||'',qty:0,by:{},cons:new Set(),pr:x.printer&&!x.other?priceTxt(priceOf(x.printer),x.opt||''):''};
+    if(!m[k])m[k]={name:x.name,other:!!x.other,unit:x.unit||'',qty:0,by:{},cons:new Set(),pr:x.printer&&!x.other?priceTxtV(x.printer,x.opt||'',vid):''};
     if(x.cons)m[k].cons.add(x.cons);
     m[k].qty+=x.qty;m[k].by[r.store]=(m[k].by[r.store]||0)+x.qty;
-  }));
+  });});
   return Object.values(m).sort((a,b)=>b.qty-a.qty).map(x=>`<div class="srow"><b>${x.other?'<small class="tag o">其他</small> ':''}${esc(x.name)}${x.cons.size?`<small class="hint">　型號 ${[...x.cons].map(esc).join('／')}</small>`:''}${x.pr?`<span class="pr">💲 ${esc(x.pr)}</span>`:''}</b><span class="q">${x.qty} ${esc(uD(x.unit))}</span><span class="by">${Object.keys(x.by).sort((a,b)=>storeIdx(a)-storeIdx(b)).map(s=>esc(s.replace('店',''))+' '+x.by[s]).join('・')}</span></div>`).join('');
 }
 function sumHtmlIn(){
@@ -1418,29 +1430,39 @@ function vStats(){
 function vStores(){
   let h=`<div class="note info">這裡的印表機決定門市申請碳粉匣時看到哪些型號（墨水、色帶等各店型號在「品項管理」設定）；抬頭、統編、地址會顯示在申請單上，按「📋 複製」可以直接貼給廠商。${!STORES_EXIST&&STORES_CFG===null?'<br>（目前顯示預設值，第一次儲存後才會寫進資料庫）':''}</div>`;
   const ps=allPrinters();
-  h+=`<div class="card"><h2>碳粉匣價格<small>每支單價，原廠／副廠每次訂時自己選</small></h2><div class="scrollx"><table class="ptab"><thead><tr><th>印表機</th><th>原廠 黑</th><th>原廠 彩</th><th>副廠 黑</th><th>副廠 彩</th></tr></thead><tbody>${ps.map(x=>{const pr=priceOf(x.sh)||{};const td=v=>`<td class="${v||v===0?'':'na'}">${fmtN(v)}</td>`;return `<tr><td><b>${esc(x.sh)}</b><div class="hint" style="margin:0">${esc(x.stores.join('、'))}</div></td>${td(pr.oemK)}${td(pr.oemC)}${td(pr.cmpK)}${td(pr.cmpC)}</tr>`;}).join('')}</tbody></table></div>
+  const td=v=>`<td class="${v||v===0?'':'na'}">${fmtN(v)}</td>`;
+  h+=`<div class="card"><h2>碳粉匣價格<small>每支單價，依廠商分開；原廠／副廠每次訂時自己選</small></h2><div class="scrollx"><table class="ptab"><thead><tr><th>印表機</th><th class="vn">廠商</th><th>原廠 黑</th><th>原廠 彩</th><th>副廠 黑</th><th>副廠 彩</th></tr></thead><tbody>${ps.map(x=>{const L=pricesFor(x.sh);const first=`<td rowspan="${Math.max(1,L.length)}"><b>${esc(x.sh)}</b><div class="hint" style="margin:0">${esc(x.stores.join('、'))}</div></td>`;
+    if(!L.length)return `<tr>${first}<td class="na vn">—</td>${td()}${td()}${td()}${td()}</tr>`;
+    return L.map((e,i)=>`<tr>${i?'':first}<td class="vn"><b>${esc(peName(e))}</b></td>${td(e.oemK)}${td(e.oemC)}${td(e.cmpK)}${td(e.cmpC)}</tr>`).join('');}).join('')}</tbody></table></div>
     <div class="rq-act"><button class="btn sm pri" onclick="editPrices()">編輯價格</button></div></div>`;
   storesCfg().forEach((c,i)=>{
     h+=`<div class="card"><h2>${esc(c.store)}<small>統編 ${esc(c.taxId||'—')}</small></h2>
       <div class="rq-meta" style="margin-top:0">${esc(c.company||'')}<br>${esc(c.addr||'')}</div>
-      <div class="plist">${(c.printers||[]).map(p=>`<div class="prow"><b>${esc(pShort(p))}</b><span>${esc(p.model||'')}</span><span class="${p.cons?'':'unk'}">碳粉型號：${p.cons?esc(p.cons):'未登記'}</span>${priceOf(pShort(p))?`<span class="pp">💲 ${esc(priceTxt(priceOf(pShort(p))))}</span>`:''}</div>`).join('')||'<div class="hint">沒有登記印表機</div>'}${activeItems().filter(it=>it.perStore).map(it=>{const m=modelsOf(it,c.store);return `<div class="prow"><b>${esc(it.name)}</b><span class="${m.length?'':'unk'}">${m.length?m.map(esc).join('、'):'未登記（門市看不到，要訂用「其他」）'}</span></div>`;}).join('')}</div>
+      <div class="plist">${(c.printers||[]).map(p=>`<div class="prow"><b>${esc(pShort(p))}</b><span>${esc(p.model||'')}</span><span class="${p.cons?'':'unk'}">碳粉型號：${p.cons?esc(p.cons):'未登記'}</span>${pricesFor(pShort(p)).map(e=>`<span class="pp">💲 ${esc(peName(e))}：${esc(priceTxt(e))}</span>`).join('')}</div>`).join('')||'<div class="hint">沒有登記印表機</div>'}${activeItems().filter(it=>it.perStore).map(it=>{const m=modelsOf(it,c.store);return `<div class="prow"><b>${esc(it.name)}</b><span class="${m.length?'':'unk'}">${m.length?m.map(esc).join('、'):'未登記（門市看不到，要訂用「其他」）'}</span></div>`;}).join('')}</div>
       <div class="rq-act"><button class="btn sm ghost" onclick="copyCo('${esc(c.store)}')">📋 複製抬頭</button><button class="btn sm pri" onclick="editStore(${i})">編輯</button></div></div>`;
   });
   return h;
 }
-function editPrices(){
+let EDIT_PL=[];
+function editPrices(){EDIT_PL=priceList().map(e=>({sh:e.sh,vid:peVid(e),vname:e.vid||peVid(e)?'':(e.vname||''),oemK:e.oemK,oemC:e.oemC,cmpK:e.cmpK,cmpC:e.cmpC}));if(!EDIT_PL.length)EDIT_PL.push({sh:(allPrinters()[0]||{}).sh||'',vid:''});drawPL();}
+function readPL(){EDIT_PL.forEach((e,j)=>{if(!$('pls'+j))return;e.sh=$('pls'+j).value;const v=$('plv'+j).value;if(v!=='__keep'){e.vid=v;e.vname='';}
+  PK.forEach(k=>{const t=$('pl'+j+k).value.replace(/[^\d]/g,'');e[k]=t===''?null:+t;});});}
+function drawPL(){
   const ps=allPrinters();
-  openOv(`<h3>碳粉匣價格</h3><div class="hint">每支單價（元），不知道的留空白。彩色＝藍、紅、黃。</div>
-    <div class="scrollx"><table class="ptab"><thead><tr><th>印表機</th><th>原廠 黑</th><th>原廠 彩</th><th>副廠 黑</th><th>副廠 彩</th></tr></thead><tbody>${ps.map((x,j)=>{const pr=priceOf(x.sh)||{};const f=k=>`<td><input class="inp" id="pp${j}${k}" inputmode="numeric" value="${pr[k]!=null&&pr[k]!==''?pr[k]:''}" aria-label="${esc(x.sh)} ${k}"></td>`;return `<tr><td><b>${esc(x.sh)}</b></td>${f('oemK')}${f('oemC')}${f('cmpK')}${f('cmpC')}</tr>`;}).join('')}</tbody></table></div>
+  openOv(`<h3>碳粉匣價格</h3><div class="hint">一列＝一台印表機跟一家廠商的報價（元／支），不知道的留空白。同一台印表機跟不同廠商訂，就各加一列。彩色＝藍、紅、黃。</div>
+    <div class="scrollx"><table class="ptab"><thead><tr><th>印表機</th><th class="vn">廠商</th><th>原廠 黑</th><th>原廠 彩</th><th>副廠 黑</th><th>副廠 彩</th><th></th></tr></thead><tbody>${EDIT_PL.map((e,j)=>`<tr>
+      <td><select class="inp" id="pls${j}" style="width:auto">${ps.map(x=>`<option ${x.sh===e.sh?'selected':''}>${esc(x.sh)}</option>`).join('')}</select></td>
+      <td><select class="inp" id="plv${j}" style="width:auto"><option value="">未指定</option>${e.vname&&!e.vid?`<option value="__keep" selected>${esc(e.vname)}（還沒建廠商）</option>`:''}${vendList().map(v=>`<option value="${esc(v.id)}" ${v.id===e.vid?'selected':''}>${esc(v.name)}</option>`).join('')}</select></td>
+      ${PK.map(k=>`<td><input class="inp" id="pl${j}${k}" inputmode="numeric" value="${e[k]!=null&&e[k]!==''?e[k]:''}" aria-label="${esc(e.sh)} ${k}"></td>`).join('')}
+      <td><button class="btn sm ghost" onclick="readPL();EDIT_PL.splice(${j},1);drawPL()" aria-label="刪除這列">🗑</button></td></tr>`).join('')}</tbody></table></div>
+    <button class="btn sm" style="margin-top:8px" onclick="readPL();EDIT_PL.push({sh:'${esc((ps[0]||{}).sh||'')}',vid:''});drawPL()">＋ 新增一列</button>
     <div class="ov-foot"><button class="btn" onclick="closeOv()">取消</button><button class="btn pri" id="ppBtn" onclick="savePrices()">儲存</button></div>`);
 }
 async function savePrices(){
-  const ps=allPrinters(),t=tonerItem();if(!t){toast('找不到碳粉匣品項');return;}
-  const prices={...(t.prices||{})};
-  for(let j=0;j<ps.length;j++){const o={};let any=false;
-    for(const k of ['oemK','oemC','cmpK','cmpC']){const v=$('pp'+j+k).value.replace(/[^\d]/g,'');o[k]=v===''?null:+v;if(v!=='')any=true;}
-    if(any)prices[ps[j].sh]=o;else prices[ps[j].sh]={oemK:null,oemC:null,cmpK:null,cmpC:null};}
-  const a=(ITEMS||DEFAULT_ITEMS).map(x=>x.id===t.id?{...x,prices}:{...x});
+  const t=tonerItem();if(!t){toast('找不到碳粉匣品項');return;}
+  readPL();
+  const list=EDIT_PL.filter(hasP).map(e=>{const o={sh:e.sh,vid:e.vid||''};const v=vendById(e.vid);o.vname=v?v.name:(e.vname||'');PK.forEach(k=>o[k]=e[k]==null?null:e[k]);return o;});
+  const a=(ITEMS||DEFAULT_ITEMS).map(x=>{if(x.id!==t.id)return {...x};const y={...x,priceList:list};delete y.prices;return y;});
   $('ppBtn').disabled=true;
   if(await saveItems(a,'價格已儲存'))closeOv();else $('ppBtn').disabled=false;
 }
