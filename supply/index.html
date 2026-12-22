@@ -430,7 +430,7 @@ table.st td.z{color:#D5CBBF}
      supplyRequests/{id}    申請單 {store,items:[{id,name,unit,qty}],by,remark,status,
                                     createdTs,orderedTs,shippedTs,cancelTs,hqNote,...}
    ═══════════════════════════════════════════════════════════ */
-const VER='2026.12.22a';
+const VER='2026.12.22b';
 const STORES=['鼎山店','陽明店','後昌店','仁雄店','凱旋店','總部'];
 const FLOW=['已申請','已訂貨','已出貨','已入庫'];
 const DEFAULT_ITEMS=[
@@ -798,6 +798,7 @@ function rqCard(r,admin){
   if(meta.length)h+=`<div class="rq-meta">${meta.join('<br>')}</div>`;}
   if(r.hqNote)h+=`<div class="rq-hq">總部：${esc(r.hqNote)}</div>`;
   if(r.photoCount)h+=`<button class="btn sm phbtn" onclick="showPhotos('${r.id}')">📷 看收貨單（${r.photoCount} 張）</button>`;
+  if(!admin&&(r.status==='已出貨'||r.status==='已入庫'))h+=` <button class="btn sm ghost" onclick="askAddPics('${r.id}')">＋ 補傳收貨單</button>`;
   const acts=admin?adminActs(r):storeActs(r);
   if(acts)h+=`<div class="rq-act">${acts}</div>`;
   return h+'</div>';
@@ -828,6 +829,24 @@ function askRecv(id){
     <div class="hint" style="margin-top:8px">東西有少或寄錯，先不要按，直接跟總部說。</div>
     <div class="ov-foot"><button class="btn" onclick="closeOv()">還沒收到</button><button class="btn ok" id="recvGo" onclick="doRecv('${id}')">都收到了，送出</button></div>`);
   drawRecvPics();
+}
+/* 補傳收貨單：已收到／已完成的單事後再加照片（門市、總部都可以） */
+function askAddPics(id){
+  const r=REQS.find(x=>x.id===id);if(!r)return;RECV_PICS=[];
+  openOv(`<h3>補傳收貨單</h3><div class="hint">${esc(r.store)} ${fmtD(r.createdTs)}：${esc(itemsBrief(r.items))}${r.photoCount?`<br>已經有 ${r.photoCount} 張，這次的會加在後面。`:''}</div>
+    <div class="picbox"><div class="pics" id="recvPics"></div>
+      <label class="btn picbtn" id="picBtn">＋ 拍照／選照片<input type="file" accept="image/*" multiple onchange="addRecvPics(this)" style="display:none"></label></div>
+    <div class="ov-foot"><button class="btn" onclick="closeOv()">取消</button><button class="btn ok" id="apGo" onclick="doAddPics('${id}')">上傳</button></div>`);
+  drawRecvPics();
+}
+async function doAddPics(id){
+  if(!fbReady()){toast('還在連線，請稍候');return;}
+  const r=REQS.find(x=>x.id===id);if(!r)return;
+  if(!RECV_PICS.length){toast('請先選照片');return;}
+  $('apGo').disabled=true;$('apGo').textContent='上傳中…';
+  try{const n=RECV_PICS.length;await FB.addPhotos(id,r.store,RECV_PICS,r.photoCount||0);await FB.upd(id,{photoCount:(r.photoCount||0)+n});
+    RECV_PICS=[];closeOv();toast(`✅ 已補傳 ${n} 張`);}
+  catch(e){$('apGo').disabled=false;$('apGo').textContent='上傳';toast('❌ 上傳失敗，請再試一次');console.error(e);}
 }
 function drawRecvPics(){
   const box=$('recvPics');if(!box)return;
@@ -921,7 +940,7 @@ function vBoard(){
       <div class="bi">${bItems(g)}</div>${rk||od?`<div class="bs">${od?'已向廠商訂・等貨到總部　':''}${rk}</div>`:''}
       <div class="br"><button class="btn blu sm" onclick="sendStore('${esc(s0)}')">我已寄出</button></div></div>`;}).join('')||none}</div>`;
   h+=`<div class="bcol c3"><h3>③ 要入庫大禾<b>${st.length}</b></h3>${st.map(r=>`<div class="bc"><div class="bt"><b>📥 ${esc(r.store.replace('店',''))}</b><button class="bm" onclick="cardMore('${r.id}')" aria-label="更多">⋯</button></div>
-      <div class="bi">${bItems([r])}</div><div class="bs">${fmtD(r.shippedTs)} ${r.recvBy==='store'?'門市已收到':'已到貨'}${r.photoCount?`　<a onclick="showPhotos('${r.id}')">📷 看收貨單</a>`:''}</div>
+      <div class="bi">${bItems([r])}</div><div class="bs">${fmtD(r.shippedTs)} ${r.recvBy==='store'?'門市已收到':'已到貨'}${r.photoCount?`　<a onclick="showPhotos('${r.id}')">📷 看收貨單</a>`:`　<a onclick="askAddPics('${r.id}')" style="color:#8A7B6E">＋ 補傳收貨單</a>`}</div>
       <div class="br"><button class="btn stk sm" onclick="setSt('${r.id}','已入庫')">${needStock(r)?'已入庫大禾':'結案'}</button></div></div>`).join('')||none}</div>`;
   h+=`<div class="bcol cw"><h3>⏳ 等門市收到<b>${wt.length}</b></h3>${wt.map(r=>`<div class="bw" onclick="cardMore('${r.id}')"><b>${esc(r.store.replace('店',''))}</b>　${esc(itemsBrief(r.items))}<br>${fmtD(r.sentTs||r.orderedTs||r.createdTs)} ${r.status==='已寄出'?'已寄':'已訂'}${r.store==='總部'?`<button class="btn blu sm" onclick="event.stopPropagation();setSt('${r.id}','已出貨')">總部收到了</button>`:''}</div>`).join('')}
     <div class="bw" style="color:#8A7B6E;cursor:default">${wt.length?'不用處理，門市按收到就會往下一步':'目前沒有'}</div></div>`;
@@ -1197,6 +1216,7 @@ function cardMore(id){
   if(r.status==='已出貨')L.push(['↩️ 退回「等到貨」',`setSt('${id}','${hq?'已寄出':'已訂貨'}')`]);
   if(r.status==='已入庫')L.push([needStock(r)?'↩️ 退回「要入庫大禾」':'↩️ 退回「等到貨」',needStock(r)?`setSt('${id}','已出貨')`:`setSt('${id}','${hq?'已寄出':'已訂貨'}')`]);
   if(r.status==='已取消')L.push(['🗑️ 永久刪除',`askDel('${id}')`,'dng']);
+  if(r.status==='已出貨'||r.status==='已入庫')L.push(['📷 補傳收貨單照片',`askAddPics('${id}')`]);
   if(r.status!=='已取消')L.push([r.status==='已申請'?'🏭 改成跟別家廠商訂':'🏭 更正廠商',`askVend(['${id}'])`]);
   L.push(['📋 複製這間店的抬頭／統編／地址',`copyCo('${esc(r.store)}')`]);
   openOv(`<h3>${esc(r.store)} ${fmtD(r.createdTs)}</h3><div class="hint">${esc(itemsBrief(r.items))}</div><div class="mlist">${L.map(([t,js,c])=>`<button class="btn ${c||''}" onclick="closeOv();${js}">${t}</button>`).join('')}</div><div class="ov-foot"><button class="btn" onclick="closeOv()">關閉</button></div>`);
@@ -1723,7 +1743,7 @@ const PUSH_URL = "https://script.google.com/macros/s/AKfycbxOfnIJOxzCE5SlfZYIpK6
 
 window.FB = {
   add: d => addDoc(COL, {...d, createdAt: serverTimestamp()}),
-  addPhotos: async (reqId, store, list) => { const b = writeBatch(db); list.forEach((data, i) => b.set(doc(collection(db, 'supplyPhotos')), {reqId, store, idx: i, data, ts: Date.now(), createdAt: serverTimestamp()})); await b.commit(); },
+  addPhotos: async (reqId, store, list, off) => { const b = writeBatch(db); list.forEach((data, i) => b.set(doc(collection(db, 'supplyPhotos')), {reqId, store, idx: i + (off || 0), data, ts: Date.now(), createdAt: serverTimestamp()})); await b.commit(); },
   getPhotos: async reqId => { const sn = await getDocs(query(collection(db, 'supplyPhotos'), where('reqId', '==', reqId))); return sn.docs.map(d => d.data()).sort((a, b) => (a.ts - b.ts) || (a.idx - b.idx)).map(x => x.data); },
   addMany: async list => { const b = writeBatch(db); list.forEach(d => b.set(doc(COL), {...d, createdAt: serverTimestamp()})); await b.commit(); },
   upd: (id, p) => updateDoc(doc(db, 'supplyRequests', id), {...p, updatedAt: serverTimestamp()}),
