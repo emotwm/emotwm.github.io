@@ -65,13 +65,17 @@ input,select{font-family:inherit;font-size:16px}
           font-size:19px;font-weight:800;letter-spacing:.08em;margin-bottom:10px;
           box-shadow:0 2px 6px rgba(31,58,95,.26)}
 .bigprint:active{opacity:.85}
-.bigup{width:100%;padding:20px;border:0;border-radius:11px;background:var(--ok);color:#fff;
-       font-size:20px;font-weight:800;letter-spacing:.06em;margin-bottom:8px;
-       box-shadow:0 2px 8px rgba(14,122,75,.28)}
-.bigup:active{opacity:.85}
-.bigup:disabled{background:#AEB4BC;box-shadow:none}
-.subprint{width:100%;padding:12px 13px;border:1.5px solid var(--line);border-radius:10px;background:#fff;
-          color:var(--ink);font-size:15px;font-weight:700;margin-bottom:8px;line-height:1.35}
+/* ── 倚盟共用按鈕 v1(2026-12-22)──
+   主要動作=厚框＋下緣厚底,按下去會沉;次要動作=白底粗框;輔助=淺色底。 */
+.bigup{width:100%;padding:19px 18px;border:3px solid #0A5634;border-bottom-width:9px;
+       border-radius:16px;background:var(--ok);color:#fff;
+       font-size:20px;font-weight:900;letter-spacing:.04em;margin-bottom:8px;
+       transition:transform .06s,border-bottom-width .06s}
+.bigup:active:not(:disabled){border-bottom-width:3px;transform:translateY(6px)}
+.bigup:disabled{background:#AEB4BC;border-color:#8A9099;border-bottom-width:3px;transform:none}
+.subprint{width:100%;padding:13px 14px;border:3px solid var(--accent);border-radius:16px;background:#fff;
+          color:#A8390F;font-size:15.5px;font-weight:800;margin-bottom:9px;line-height:1.35}
+.subprint:active{background:var(--peach)}
 .subprint small{display:block;font-weight:400;font-size:12px;color:var(--muted);margin-top:3px}
 .upstat{display:flex;align-items:center;gap:8px;padding:11px 13px;border-radius:10px;
         background:var(--wait-bg);color:var(--muted);font-size:13px;margin-bottom:9px;line-height:1.5}
@@ -359,8 +363,11 @@ tr.r-extra .qtybtn{border-color:var(--extra);color:var(--extra)}
 .pad-grid button.fn{font-family:var(--sans);font-size:16px;font-weight:700;color:var(--muted)}
 .pad-row{display:flex;gap:8px;margin-top:10px}
 .pad-row button{flex:1;padding:15px;border-radius:10px;font-size:17px;font-weight:700}
-.pad-cancel{border:1px solid var(--line);background:#fff;color:var(--ink)}
-.pad-ok{border:1px solid var(--accent);background:var(--accent);color:#fff}
+.pad-cancel{border:3px solid var(--line);background:#fff;color:var(--muted);
+            border-radius:14px;font-weight:700}
+.pad-ok{border:3px solid #A8390F;border-bottom-width:8px;background:var(--accent);color:#fff;
+        border-radius:14px;font-weight:900;transition:transform .06s,border-bottom-width .06s}
+.pad-ok:active:not(:disabled){border-bottom-width:3px;transform:translateY(5px)}
 tr.r-ok{background:var(--ok-bg)} tr.r-bad{background:var(--bad-bg)} tr.r-extra{background:var(--extra-bg)}
 tr.r-ok .c-diff{color:var(--ok)} tr.r-bad .c-diff{color:var(--bad);font-weight:700} tr.r-extra .c-diff{color:var(--extra);font-weight:700}
 .uniq{display:inline-block;font-size:10px;border:1px solid var(--accent);color:var(--accent);border-radius:3px;padding:0 3px}
@@ -386,19 +393,24 @@ tr.r-ok .c-diff{color:var(--ok)} tr.r-bad .c-diff{color:var(--bad);font-weight:7
 .sign div{flex:1;border-top:1px solid var(--ink);padding-top:5px}
 
 .tools{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
-.tools button{flex:1 1 auto;background:#fff;border:1px solid var(--line);border-radius:9px;
-              padding:11px 10px;color:var(--ink);font-size:14px}
-.tools button:active{background:var(--wait-bg)}
-.tools button.warn{color:var(--bad);border-color:#EFC5C1}
-.tools button.go{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+/* 輔助:淺色底深字 */
+.tools button{flex:1 1 auto;background:var(--peach);border:2px solid #E8B58C;border-radius:13px;
+              padding:11px 12px;color:#A8390F;font-size:14px;font-weight:700}
+.tools button:active{filter:brightness(.95)}
+.tools button.warn{color:var(--bad);border-color:#EFC5C1;background:var(--bad-bg)}
+/* 次要動作:白底粗框 */
+.tools button.go{background:#fff;border:3px solid var(--accent);color:#A8390F;font-weight:800}
+.tools button.go:active{background:var(--peach);filter:none}
 /* 主要動作:載入庫存檔 */
-.tools button.hero{flex:1 1 100%;background:var(--accent);border-color:var(--accent);color:#fff;
-                   font-size:17px;font-weight:700;padding:15px;border-radius:11px;
-                   box-shadow:0 2px 8px rgba(31,58,95,.22);order:-1}
-/* 載入後降級為一般按鈕 */
-.tools button.hero.loaded{flex:1 1 auto;background:#fff;border-color:var(--line);color:var(--ink);
-                          font-size:14px;font-weight:400;padding:11px 10px;border-radius:9px;
-                          box-shadow:none;order:3}
+.tools button.hero{flex:1 1 100%;background:var(--accent);border:3px solid #A8390F;
+                   border-bottom-width:9px;color:#fff;
+                   font-size:18px;font-weight:900;padding:16px;border-radius:16px;order:-1;
+                   transition:transform .06s,border-bottom-width .06s}
+.tools button.hero:active{border-bottom-width:3px;transform:translateY(6px);filter:none}
+/* 載入後降級成輔助按鈕 */
+.tools button.hero.loaded{flex:1 1 auto;background:var(--peach);border:2px solid #E8B58C;
+                          color:#A8390F;font-size:14px;font-weight:700;padding:11px 12px;
+                          border-radius:13px;order:3;transform:none}
 .toolgrp{font-size:11.5px;color:var(--muted);letter-spacing:.1em;font-weight:700;
          margin:14px 2px 5px;text-transform:uppercase}
 
