@@ -63,9 +63,17 @@ input,select{font-family:inherit;font-size:16px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:13px;margin-bottom:10px}
 .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .bar input[type=month],.bar input[type=text]{padding:9px 11px;border:1px solid var(--line);border-radius:9px;background:#fff}
-.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:9px 15px;font-weight:700;color:var(--ink)}
-.btn.go{background:var(--accent);border-color:var(--accent);color:#fff}
-.btn:active{opacity:.85}
+/* ── 倚盟共用按鈕 v1(2026-12-22)── 跟門市盤點頁同一套。
+   次要動作=白底粗框;主要動作=厚框＋下緣厚底,按下去會沉。 */
+.btn{border:2.5px solid var(--accent);background:#fff;border-radius:13px;
+     padding:9px 16px;font-weight:800;color:#A8390F}
+.btn:active{background:var(--peach)}
+.btn.go{background:var(--accent);border:2.5px solid #A8390F;border-bottom-width:7px;
+        color:#fff;font-weight:900;transition:transform .06s,border-bottom-width .06s}
+.btn.go:active{background:var(--accent);border-bottom-width:2.5px;transform:translateY(4.5px)}
+/* 低調的(關閉、顯示全部紀錄之類)用灰框,不要跟查詢搶 */
+.btn.quiet{border-color:var(--line);color:var(--muted)}
+.btn.quiet:active{background:var(--wait-bg)}
 
 /* 五店狀態 */
 .stores{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px}
@@ -143,8 +151,11 @@ tr.rtot td{font-weight:700;background:#F5F6F8}
 .gate p{margin:0 0 16px;font-size:13px;color:var(--muted)}
 .gate input{width:100%;padding:13px;border:1.5px solid var(--line);border-radius:10px;
             text-align:center;font-size:18px;letter-spacing:.1em;margin-bottom:10px}
-.gate button{width:100%;padding:14px;border:0;border-radius:10px;background:var(--accent);
-             color:#fff;font-size:16px;font-weight:700}
+.gate button{width:100%;padding:15px;border:3px solid #A8390F;border-bottom-width:9px;
+             border-radius:16px;background:var(--accent);
+             color:#fff;font-size:17px;font-weight:900;
+             transition:transform .06s,border-bottom-width .06s}
+.gate button:active{border-bottom-width:3px;transform:translateY(6px)}
 .gate .rem{display:flex;align-items:center;justify-content:center;gap:7px;
            margin:2px 0 14px;font-size:13.5px;color:var(--muted);cursor:pointer}
 .gate .rem input{width:18px;height:18px;margin:0;padding:0;accent-color:var(--accent)}
@@ -501,7 +512,7 @@ function paintTable(){
       em.innerHTML = '這個月還沒有門市上傳。<br><span style="font-size:13px">'
         + '後台一共有 <b>'+ALL.length+'</b> 份紀錄，日期分別是 '
         + [...new Set(ALL.map(r=>r['盤點日期'].slice(0,7)))].join('、')
-        + '。</span><br><button class="btn" style="margin-top:12px" onclick="showAll()">顯示全部紀錄</button>';
+        + '。</span><br><button class="btn quiet" style="margin-top:12px" onclick="showAll()">顯示全部紀錄</button>';
     }else{
       em.innerHTML = '後台目前一份紀錄都沒有。<br><span style="font-size:13px">'
         + '如果門市有按過上傳，先檢查 Apps Script 的通關密語跟這裡是不是同一組。</span>';
@@ -630,13 +641,13 @@ async function openDetail(id){
       + '</div>';
 
     html += '<div class="ov-foot">'
-      + '<button class="btn" onclick="closeDetail()">關閉</button>'
+      + '<button class="btn quiet" onclick="closeDetail()">關閉</button>'
       + '<button class="btn go" onclick="window.print()">列印這一份</button></div>';
 
     box.innerHTML = html;
   }catch(e){
     box.innerHTML = '<div class="empty">'+esc(String(e.message||e))
-      + '<br><br><button class="btn" onclick="closeDetail()">關閉</button></div>';
+      + '<br><br><button class="btn quiet" onclick="closeDetail()">關閉</button></div>';
   }
 }
 function closeDetail(){ document.getElementById('ov').classList.remove('show'); }
