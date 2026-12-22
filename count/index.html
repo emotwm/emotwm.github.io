@@ -264,6 +264,46 @@ input,select{font-family:inherit;font-size:16px}
 .ratetime input{width:88px;padding:9px;border:1.5px solid var(--line);border-radius:8px;
                 text-align:center;font-size:16px;font-family:var(--mono)}
 .ratetime b{color:var(--accent);font-size:13px}
+/* ── 今天在盤什麼 ── */
+.jobbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:9px;
+        background:#fff;border:1.5px solid var(--line);border-left:6px solid var(--line);
+        border-radius:10px;padding:10px 13px;font-size:13px}
+.jobbar .jdot{width:11px;height:11px;border-radius:50%;flex:none}
+.jobbar b{font-size:15px;color:var(--ink)}
+.jobbar .jsub{flex:1;min-width:140px;color:var(--muted);font-size:12.5px;line-height:1.5}
+.jobbar button{border:1px solid var(--line);background:#fff;color:var(--muted);
+               border-radius:7px;padding:6px 14px;font-size:13px;white-space:nowrap}
+.jobbar[data-job=daily]{border-left-color:#2563C9}
+.jobbar[data-job=daily] .jdot{background:#2563C9}
+.jobbar[data-job=full]{border-left-color:var(--accent)}
+.jobbar[data-job=full] .jdot{background:var(--accent)}
+.jobbar[data-job=hq]{border-left-color:#3B3A37}
+.jobbar[data-job=hq] .jdot{background:#3B3A37}
+
+/* 開場:今天要盤什麼 */
+.jobmask{position:fixed;inset:0;z-index:70;background:rgba(28,27,25,.55);
+         display:flex;align-items:center;justify-content:center;padding:18px;overflow:auto}
+.jobcard{background:var(--cream);border-radius:18px;padding:22px 20px 18px;
+         width:100%;max-width:430px;box-shadow:0 18px 50px rgba(0,0,0,.25)}
+.jobcard h2{font-family:var(--serif);font-size:23px;font-weight:900;margin-bottom:4px}
+.jobcard .lead{color:var(--muted);font-size:13px;line-height:1.6;margin-bottom:16px}
+.jobopt{display:flex;align-items:flex-start;gap:12px;width:100%;text-align:left;
+        background:#fff;border:1.5px solid var(--line);border-radius:14px;
+        padding:14px 15px;margin-bottom:10px;cursor:pointer}
+.jobopt:active{transform:scale(.99)}
+.jobopt .jd{width:14px;height:14px;border-radius:50%;flex:none;margin-top:4px}
+.jobopt .jbody{flex:1;min-width:0}
+.jobopt .jt{display:block;font-size:17px;font-weight:800;color:var(--ink);line-height:1.35}
+.jobopt .jx{display:block;font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:3px}
+.jobopt .jh{display:block;font-size:12.5px;line-height:1.55;margin-top:7px;
+            background:var(--peach);color:#A45B00;border-radius:7px;padding:6px 9px}
+.jobopt.d{border-left:6px solid #2563C9} .jobopt.d .jd{background:#2563C9}
+.jobopt.f{border-left:6px solid var(--accent)} .jobopt.f .jd{background:var(--accent)}
+.jobopt.h{border-left:6px solid #3B3A37} .jobopt.h .jd{background:#3B3A37}
+.jobcard .foot{text-align:center;font-size:12.5px;color:var(--muted);margin-top:4px}
+.jobcard .foot button{border:0;background:none;color:var(--muted);
+                      text-decoration:underline;font-size:12.5px;padding:6px}
+
 .kindbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:9px;
          background:#EAF0F7;border:1px solid #C3D2E4;border-radius:10px;padding:9px 12px;font-size:13px}
 .kindbar b{color:var(--accent);font-size:14px}
@@ -619,6 +659,16 @@ tr.flash td{animation:flashRow 1.1s ease-out}
     <button onclick="hideTip()" style="margin-left:4px;border:1px solid var(--line);background:#fff;color:var(--muted);border-radius:6px;padding:5px 10px">稍後</button>
   </div>
 
+  <!-- 今天在盤什麼:一進來就選,選完一直掛在最上面 -->
+  <div id="jobBar" class="jobbar" style="display:none">
+    <span class="jdot" id="jobBarDot"></span>
+    <b id="jobBarT"></b>
+    <span class="jsub" id="jobBarS"></span>
+    <button onclick="askJob(true)">改</button>
+  </div>
+
+  <div id="jobMask" class="jobmask" style="display:none"></div>
+
   <div id="kindBar" class="kindbar" style="display:none">
     <b id="kindBarT"></b>
     <span id="kindBarS"></span>
@@ -705,7 +755,7 @@ tr.flash td{animation:flashRow 1.1s ease-out}
   </div>
 
   <details class="morefold">
-    <summary>其他功能　<span style="color:#9AA1AA">版本 2026-11-24</span></summary>
+    <summary>其他功能　<span style="color:#9AA1AA">版本 2026-12-22</span></summary>
     <div class="toolgrp" style="margin-top:10px">盤點設定（平常不用動）</div>
   <div class="modebar" style="display:flex;gap:6px;margin-bottom:8px;font-size:13px;align-items:center;flex-wrap:wrap">
     <span style="color:var(--muted)">盤點方式</span>
@@ -1565,7 +1615,8 @@ function buildPayload(){
     store: cur,
     date: todayStr(),
     /* 總部抽查的在範圍欄標出來,後台一眼看得出是誰盤的 */
-    scope: (getKind()==='hq' ? '總部抽查｜' : '')
+    /* 前面是這次的身分(門市每日／門市全盤／總部抽查),後面才是實際範圍 */
+    scope: ((jobCfg() ? jobCfg().tag : (getKind()==='hq' ? '總部抽查' : '門市全盤')) + '｜')
          + ((SCOPES[getScope()]||{}).label || ''),
     note: (document.getElementById('upNote').value||'').trim(),
     summary: {
@@ -2468,6 +2519,7 @@ function backfillSerials(){
   });
 }
 function refresh(){
+  try{ paintJobBar(); }catch(e){}
   const hero = document.querySelector('.tools button.hero');
   if(hero) hero.classList.toggle('loaded', hasData());
   if(!hasData()){ emptyState(); paintLeft(); paintStore(); paintUpStat(); return; }
@@ -2500,13 +2552,14 @@ function fillCatOptions(){
     }
   });
 }
-function setScope(k){
+function setScope(k, silent){
   db.scope = k;
   Object.keys(SCOPES).forEach(x=>{
     const b = document.getElementById('scope_'+x);
     if(b) b.classList.toggle('on', x===k);
   });
-  fillStores(); refresh(); paintKindBar();
+  fillStores(); refresh(); paintKindBar(); paintJobBar();
+  if(silent) return;
   if(hasData()) msg('盤點範圍:' + SCOPES[k].label + ',共 ' + scopedItems().length + ' 項');
 }
 /* ── 這次是誰在盤:門市自己盤 / 總部抽查 ── */
@@ -2588,11 +2641,102 @@ function rateData(){
   return { score:r.score, min:r.min, total:total };
 }
 
+/* ── 今天在盤什麼 ────────────────────────────────────
+   門市以前都用大禾匯出來控制範圍,App 的「盤點範圍」沒人動,
+   所以每天盤全被記成全盤。改成一進來就問,選完直接決定範圍＋分類。 */
+const JOBS = {
+  daily:{ label:'每天盤', tag:'門市每日', sub:'手機、平板、手錶、AirPods',
+          scope:'mob', kind:'store', cls:'d', short:'只盤手機平板,其他大類不列入',
+          daher:'大禾匯出時,大類只勾「行動電話類」和「平板電腦類」',
+          max:150, warn:'這個檔案有 {n} 項,看起來是全部商品。每天盤只要盤手機平板,確定嗎?' },
+  full: { label:'10 天全盤', tag:'門市全盤', sub:'店裡所有商品,配件也要盤',
+          scope:'all', kind:'store', cls:'f', short:'配件也要盤',
+          daher:'大禾匯出時,大類要按「全選」',
+          min:150, warn:'這個檔案只有 {n} 項,不像全盤。是不是大禾匯出時大類沒有全選?' },
+  hq:   { label:'總部抽查', tag:'總部抽查', sub:'總部來店抽盤,簽名欄不一樣',
+          scope:'all', kind:'hq', cls:'h', short:'簽名欄是總部／門市陪同／庫管三欄',
+          daher:'大禾匯出時,大類要按「全選」' }
+};
+function getJob(){ return JOBS[db.job] ? db.job : ''; }
+function jobCfg(){ return JOBS[getJob()] || null; }
+
+function askJob(manual){
+  const isHQ = !!(SSO && SSO.role === 'admin');
+  const keys = isHQ ? ['daily','full','hq'] : ['daily','full'];
+  const cur0 = getJob();
+  const html =
+    '<div class="jobcard">'
+    + '<h2>今天要盤什麼?</h2>'
+    + '<div class="lead">選錯會連分類和報表都跟著錯,先選一下再開始。</div>'
+    + keys.map(k=>{
+        const j=JOBS[k];
+        return '<button class="jobopt '+j.cls+'" onclick="pickJob(\''+k+'\')">'
+             + '<span class="jd"></span><span class="jbody">'
+             + '<span class="jt">'+j.label+'</span>'
+             + '<span class="jx">'+j.sub+'</span>'
+             + '<span class="jh">'+j.daher+'</span>'
+             + '</span></button>';
+      }).join('')
+    + (manual && cur0 ? '<div class="foot"><button onclick="closeJob()">先不改,回去繼續盤</button></div>' : '')
+    + '</div>';
+  const m=document.getElementById('jobMask');
+  m.innerHTML=html; m.style.display='flex';
+}
+function closeJob(){ document.getElementById('jobMask').style.display='none'; }
+function pickJob(k){
+  const j=JOBS[k]; if(!j) return;
+  db.job = k;
+  db.jobDay = todayStr();        /* 記下是哪一天選的,隔天要重問 */
+  setScope(j.scope, true);
+  setKind(j.kind, true);
+  paintJobBar(); save(); closeJob();
+  if(hasData()) checkJobFit();
+  else msg('今天盤「'+j.label+'」。' + j.daher);
+}
+function paintJobBar(){
+  const bar=document.getElementById('jobBar'); if(!bar) return;
+  const j=jobCfg();
+  if(!j){ bar.style.display='none'; return; }
+  bar.setAttribute('data-job', getJob());
+  document.getElementById('jobBarT').textContent = '今天在盤　' + j.label;
+  document.getElementById('jobBarS').textContent =
+    (hasData() ? ('這次 ' + scopedItems().length + ' 項 · ') : '') + (j.short || j.sub);
+  bar.style.display='flex';
+}
+/* 載完庫存檔對一下:項數跟選的對不上就擋下來問。
+   這是最後一道防線 —— 前面選錯了,在這裡還攔得住。 */
+function checkJobFit(){
+  const j=jobCfg(); if(!j || !hasData()) return;
+  const n = allScopeItems().length;
+  if(!n) return;
+  const bad = (j.max && n > j.max) || (j.min && n < j.min);
+  if(!bad) return;
+  const other = getJob()==='daily' ? 'full' : 'daily';
+  const m=document.getElementById('jobMask');
+  m.innerHTML =
+    '<div class="jobcard">'
+    + '<h2 style="color:var(--bad)">⚠ 檔案跟你選的對不上</h2>'
+    + '<div class="lead">你選的是<b>「'+j.label+'」</b>,但'+j.warn.replace('{n}', n)+'</div>'
+    + '<button class="jobopt '+JOBS[other].cls+'" onclick="pickJob(\''+other+'\')">'
+    +   '<span class="jd"></span><span class="jbody">'
+    +   '<span class="jt">改成「'+JOBS[other].label+'」</span>'
+    +   '<span class="jx">'+JOBS[other].sub+'</span></span></button>'
+    + '<button class="jobopt" style="border-left:6px solid var(--line)" onclick="closeJob()">'
+    +   '<span class="jd" style="background:var(--line)"></span><span class="jbody">'
+    +   '<span class="jt">不用改,就這樣盤</span>'
+    +   '<span class="jx">我確定這次就是要盤這 '+n+' 項</span></span></button>'
+    + '<div class="foot">大禾匯出可能勾錯大類,重轉一次檔也可以</div>'
+    + '</div>';
+  m.style.display='flex';
+}
+
 /* 只要不是預設(全部商品 + 門市自盤)就掛一條橫幅,免得忘了改回來 */
 function paintKindBar(){
   const bar=document.getElementById('kindBar');
   if(!bar) return;
   const hq = getKind()==='hq', sc = getScope(), ch = onlyChg();
+  /* 上面那條「今天在盤」已經講完範圍和身分了,不要再疊一條 */
+  if(getJob() && !ch){ bar.style.display='none'; return; }
   if(!hq && sc==='all' && !ch){ bar.style.display='none'; return; }
   const t=[], s=[];
   if(hq){ t.push('總部抽查'); s.push('簽名欄是總部盤點人／門市陪同盤點人／庫存管理人員'); }
@@ -3181,7 +3325,10 @@ function applyMap(){
   applySsoStore();
   closeMap(); fillStores(); refresh();
   basePulled = {}; if(onlyChg()) pullBase(true);   /* 新檔案進來,重新跟總部對基準 */
-  msg(`${names.join('、')} 準備好了,這次要盤 ${rows.length} 項。游標點進上面的框就可以開始嗶。`);
+  paintJobBar();
+  msg(`${names.join('、')} 準備好了,這次要盤 ${scopedItems().length} 項。游標點進上面的框就可以開始嗶。`);
+  /* 選的是全盤卻只載到 50 項(或反過來),在這裡攔下來 */
+  setTimeout(checkJobFit, 400);
   window.lastLoadDetail = (report.sub||report.gift||report.item||report.label||report.serial)
     ? `大類排除 ${report.sub}、贈品濾除 ${report.gift}、非實體 ${report.item||0}、標籤 ${report.label||0}、序號聚合 ${report.serial||0}`
     : '';
@@ -3274,7 +3421,11 @@ try{
 }catch(e){}
 if(!restored){ db = {alias:{}, stores:{}}; cur = ''; }
 applySsoStore();
-fillStores(); markStep(); setMode(getMode()); setScope(getScope()); setKind(getKind(), true); setOnlyChg(onlyChg(), true); refresh();
+fillStores(); markStep(); setMode(getMode()); setScope(getScope(), true); setKind(getKind(), true); setOnlyChg(onlyChg(), true); refresh();
+/* 一進來先問今天盤什麼:沒選過,或上次選的是昨天以前的,就重新問一次。
+   同一天之內關掉再開不會一直煩。 */
+paintJobBar();
+if(!getJob() || db.jobDay !== todayStr()) askJob(false);
 setTimeout(()=>{ try{ document.getElementById('code').focus(); }catch(e){} }, 300);
 // 未加到主畫面時提醒(避開 Safari 七天清除)
 if(/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.standalone === false){

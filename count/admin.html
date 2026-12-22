@@ -214,7 +214,7 @@ tr.rtot td{font-weight:700;background:#F5F6F8}
       <div class="bmeta">
         <span id="mMonth"></span>
         <span id="mCount"></span>
-        <span style="color:#9AA1AA">版本 2026-11-24</span>
+        <span style="color:#9AA1AA">版本 2026-12-22</span>
       </div>
     </div>
     <a class="logout" href="/" title="回倚盟工具箱">☰ 工具箱</a>
@@ -378,10 +378,19 @@ const KINDS = [
   {k:'full',  label:'門市全盤'},
   {k:'hq',    label:'總部抽查'}
 ];
+/* 2026-12-22 起,門市端上傳時會在範圍欄前面標明這次是哪一種,
+   例:門市每日｜手機+平板。先認那三個字,認不出來才用舊的判斷。 */
 function kindOf(r){
   const sc = String(r['盤點範圍']||'');
   if(sc.indexOf('總部抽查') >= 0) return 'hq';
+  if(sc.indexOf('門市每日') >= 0) return 'daily';
+  if(sc.indexOf('門市全盤') >= 0) return 'full';
+  /* ↓ 舊紀錄沒有標籤。門市以前是在大禾匯出時就先篩掉配件,
+       範圍欄一律寫「全部商品」,所以只能靠項數反推:
+       實際資料每日盤 48～64 項、全盤 236～348 項,中間取 150 當分界。 */
   if(sc.indexOf('手機+平板') >= 0) return 'daily';
+  const n = Number(r['應盤品項']);
+  if(n > 0 && n < 150) return 'daily';
   return 'full';
 }
 function kindName(k){ const f=KINDS.find(x=>x.k===k); return f?f.label:k; }
