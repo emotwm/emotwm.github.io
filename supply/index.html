@@ -430,7 +430,7 @@ table.st td.z{color:#D5CBBF}
      supplyRequests/{id}    申請單 {store,items:[{id,name,unit,qty}],by,remark,status,
                                     createdTs,orderedTs,shippedTs,cancelTs,hqNote,...}
    ═══════════════════════════════════════════════════════════ */
-const VER='2026.12.21i';
+const VER='2026.12.22a';
 const STORES=['鼎山店','陽明店','後昌店','仁雄店','凱旋店','總部'];
 const FLOW=['已申請','已訂貨','已出貨','已入庫'];
 const DEFAULT_ITEMS=[
@@ -1197,7 +1197,7 @@ function cardMore(id){
   if(r.status==='已出貨')L.push(['↩️ 退回「等到貨」',`setSt('${id}','${hq?'已寄出':'已訂貨'}')`]);
   if(r.status==='已入庫')L.push([needStock(r)?'↩️ 退回「要入庫大禾」':'↩️ 退回「等到貨」',needStock(r)?`setSt('${id}','已出貨')`:`setSt('${id}','${hq?'已寄出':'已訂貨'}')`]);
   if(r.status==='已取消')L.push(['🗑️ 永久刪除',`askDel('${id}')`,'dng']);
-  if(r.status==='已申請'||r.status==='已訂貨'||r.status==='已寄出')L.push(['🏭 改成跟別家廠商訂',`askVend(['${id}'])`]);
+  if(r.status!=='已取消')L.push([r.status==='已申請'?'🏭 改成跟別家廠商訂':'🏭 更正廠商',`askVend(['${id}'])`]);
   L.push(['📋 複製這間店的抬頭／統編／地址',`copyCo('${esc(r.store)}')`]);
   openOv(`<h3>${esc(r.store)} ${fmtD(r.createdTs)}</h3><div class="hint">${esc(itemsBrief(r.items))}</div><div class="mlist">${L.map(([t,js,c])=>`<button class="btn ${c||''}" onclick="closeOv();${js}">${t}</button>`).join('')}</div><div class="ov-foot"><button class="btn" onclick="closeOv()">關閉</button></div>`);
 }
@@ -1623,7 +1623,7 @@ function lbBtn(f){lbZoom(LB.s*f);}
 })();
 
 /* ── 資料到了（module 呼叫）── */
-window.onItems=function(list,exists){setTimeout(migNoStock,0);
+window.onItems=function(list,exists){setTimeout(migNoStock,0);setTimeout(migVend,0);
   /* 舊版存過的碳粉匣補上顏色、依印表機分開 */
   let mig=false;
   if(Array.isArray(list))list=list.map(x=>{if(x&&x.id==='toner'){const y={...x};
@@ -1642,7 +1642,7 @@ window.onStores=function(list,exists){STORES_CFG=list;STORES_EXIST=exists;
   if($('ov').classList.contains('show'))return;
   render();
 };
-window.onVendors=function(list){VENDORS=list||[];
+window.onVendors=function(list){VENDORS=list||[];setTimeout(migVend,0);
   const ae=document.activeElement;
   if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'))return;
   if($('ov').classList.contains('show'))return;
@@ -1655,7 +1655,20 @@ function migNoStock(){
   const ids=REQS.filter(r=>r.status==='已出貨'&&!needStock(r)).map(r=>r.id);
   if(ids.length)FB.batchUpd(ids,{status:'已入庫',autoDone:true}).then(()=>toast(`${ids.length} 張不是碳粉匣，門市已收到就自動結案（不用入庫大禾）`,4000)).catch(e=>{MIG_STK=false;console.error(e);});
 }
-window.onReqs=function(list){REQS=list;REQS_LOADED=true;setTimeout(migNoStock,0);
+/* 舊單沒存廠商，原本是用「品項現在的廠商」推算，品項一改廠商舊單就跟著變。
+   這裡把舊單的廠商寫死：2026-12-21（瑋台建立）以前、推算成瑋台的，改回展新。 */
+let MIG_VEND=false;
+function migVend(){
+  if(MIG_VEND||!IS_ADMIN||SSO.actingAdmin||ITEMS===null||VENDORS===null||!REQS_LOADED||!fbReady())return;
+  MIG_VEND=true;
+  const zx=vendList().find(v=>v.name.includes('展新')),CUT=new Date(2026,11,21).getTime(),g={};
+  REQS.filter(r=>r.vendorId===undefined&&r.status!=='已取消').forEach(r=>{
+    let vid=vendOf(r);const v=vendById(vid);
+    if(v&&v.name.includes('瑋台')&&zx&&r.status!=='已申請'&&(r.orderedTs||r.sentTs||r.shippedTs||r.createdTs||0)<CUT)vid=zx.id;   /* 12/21 前就訂了的才改回展新；還沒訂的照現在設定 */
+    (g[vid]=g[vid]||[]).push(r.id);});
+  Object.keys(g).forEach(vid=>{const v=vendById(vid);FB.batchUpd(g[vid],{vendorId:vid,vendorName:v?v.name:''}).catch(e=>{MIG_VEND=false;console.error(e);});});
+}
+window.onReqs=function(list){REQS=list;REQS_LOADED=true;setTimeout(migNoStock,0);setTimeout(migVend,0);
   const ae=document.activeElement;
   if((TAB==='apply'||TAB==='hqapply')&&ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')){renderTabs();return;}  /* 正在打字不重畫 */
   if($('ov').classList.contains('show')&&TAB!=='apply'&&TAB!=='hqapply'){renderTabs();return;}
